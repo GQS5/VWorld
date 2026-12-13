@@ -1,4 +1,4 @@
-# VWorld 1.2.0
+# VWorld 1.2.1
 
 [![Build](https://github.com/GQS5/VWorld/actions/workflows/build.yml/badge.svg)](https://github.com/GQS5/VWorld/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%2B-brightgreen)](https://papermc.io)
@@ -47,7 +47,7 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 - Set and inspect world difficulty and spawn location.
 - Set, add, and query world time; lock or unlock the daylight cycle per world using the version-aware GameRule resolver.
 - Adopt an already loaded world into VWorld without moving or rewriting it (`import`).
-- Delete a managed, unloaded world by moving its folder to `plugins/VWorld/trash/` first, so the operation is undoable.
+- Delete a managed world by moving its folder to `plugins/VWorld/trash/` first, so the operation is undoable; occupants are moved out and a loaded world is unloaded automatically.
 - List, restore, and permanently purge trash entries with `/vworld trash`; the list is a short numbered list and the number works as the selector. Restore re-registers the world from stored metadata without loading it.
 - Delete a world with `/vworld world <world> delete` and no confirmation step: occupants are moved to the primary world, the world is unloaded, and its folder goes to the trash.
 - Version the registry and presets schema, refusing to silently rewrite files written by a newer VWorld build.
@@ -57,7 +57,6 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 - Messages: VWorld ships a branded theme — violet gradient prefix, green success/info, orange warning and red error text — and upgrades untouched defaults with a backup while leaving custom lines alone.
 - Opt-in experimental Folia world bridge (`settings.experimental-folia-bridge`; Folia 1.21.4-1.21.11 and 26.1.2-26.3 adapters) for create/load/unload/import/delete and restart auto-load through Folia-internal APIs; disabled by default and inert on Paper.
 - Expose a small public Bukkit ServicesManager API for VSM and other plugins, including a `teleportPlayer` call.
-- Ship a VWorld-branded message theme: violet gradient prefix, green success, orange warning and red error text, with every line overridable in `messages.yml`.
 
 ## Build
 
@@ -74,7 +73,7 @@ gradle clean test build
 Output:
 
 ```text
-build/libs/VWorld-1.2.0.jar
+build/libs/VWorld-1.2.1.jar
 ```
 
 Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
@@ -82,7 +81,7 @@ Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
 ## Installation
 
 1. Build VWorld.
-2. Put `VWorld-1.2.0.jar` into the server's `plugins/` folder.
+2. Put `VWorld-1.2.1.jar` into the server's `plugins/` folder.
 3. Start or restart the server.
 4. Use an operator account or grant `vworld.admin`.
 
@@ -93,7 +92,7 @@ VWorld creates:
 - `plugins/VWorld/presets.yml`
 - `plugins/VWorld/worlds.yml` (created when the first managed world is registered)
 
-`messages.yml` carries a `messages-version` stamp. When an older file is detected, VWorld copies it to `messages.yml.bak-<timestamp>`, replaces only values that still match the bundled legacy text, and adds any keys it is missing. Your own edited strings are never overwritten, so upgrades can introduce new keys without losing your wording. Help is a list rather than a single value, so missing command lines are inserted before the closing separator instead of being left out. The version 5 upgrade replaced the old world-deleted text that told operators to delete the trash folder manually. The version 6 upgrade applies the VWorld theme (violet gradient prefix plus hex success/warning/error colours) to untouched defaults only. Version 7 adopts the regrouped command tree: the help block is always replaced because the old one documents commands that no longer exist, while other messages are restyled only when they still match the version-6 default (the compact numbered trash list and the direct delete wording). Only the newest `messages.yml.bak-*` is kept. Delete the version line only if you intend to force a migration again. Missing keys also resolve from the bundled defaults at runtime, so a new message renders even before the file is saved.
+`messages.yml` carries a `messages-version` stamp. When an older file is detected, VWorld copies it to `messages.yml.bak-<timestamp>`, replaces only values that still match the bundled legacy text, and adds any keys it is missing. Your own edited strings are never overwritten, so upgrades can introduce new keys without losing your wording. Help is a list rather than a single value, so missing command lines are inserted before the closing separator instead of being left out. The version 5 upgrade replaced the old world-deleted text that told operators to delete the trash folder manually. The version 6 upgrade applies the VWorld theme (violet gradient prefix plus hex success/warning/error colours) to untouched defaults only. Version 7 adopts the regrouped command tree: the help block is always replaced because the old one documents commands that no longer exist, while other messages are restyled only when they still match the version-6 default (the compact numbered trash list and the direct delete wording). Version 8 polishes remaining wording (world-name hint, delete fallback) only where the line still matches the version-7 default. Only the newest `messages.yml.bak-*` is kept. If the backup cannot be written, the upgrade is postponed instead of rewriting the file without a safety copy. Delete the version line only if you intend to force a migration again. Missing keys also resolve from the bundled defaults at runtime, so a new message renders even before the file is saved.
 
 `worlds.yml` carries `registry-version: 1` and `presets.yml` carries `presets-version: 1`. A file that declares a newer version than this build supports is never rewritten: registry loading fails closed with a timestamped backup, and preset commands are disabled with a severe console message until the file is restored or VWorld is upgraded. Files without a stamp are treated as version 1 and upgraded on the next write.
 
@@ -334,6 +333,8 @@ All post-1.0.0 additions are default interface methods, so plugins compiled agai
 
 ## Release verification status
 
-This source project builds with the included Gradle wrapper and passes 113 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off (the default), Folia lifecycle commands and tab roots remain refused/hidden.
+This source project builds with the included Gradle wrapper and passes 117 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off (the default), Folia lifecycle commands and tab roots remain refused/hidden.
 
 The 1.2.0 changes were verified live on Paper 1.21.1: the grouped command tree and all per-world actions (`difficulty`, `time`, `gamerule`, `spawn`, `preset`, `teleport`, `delete`), the 3×3 bedrock platform on new, restored and previously created Void worlds, a configurable platform block/radius/Y, evacuation of an occupied world on delete, trash restore by list number, purge, and world-name/action/nested tab completion at every depth. The same code was exercised through the public API and through console and player senders.
+
+The 1.2.1 fixes were verified live on Paper 1.21.1: the `messages.yml` v7→v8 upgrade kept exactly one backup and adopted the polished defaults; a Void world whose spawn was raised to y=90 was lowered to y=60 on load, while a block at y=70 in the column kept the spawn unchanged; `/vworld world <world> delete` evicted a connected player and moved the world to the trash; the numbered entry was restored, loaded, deleted and purged asynchronously; and `VWorldApi.deleteWorld` (with a player inside) and `VWorldApi.importWorld` both completed through the same scheduled paths, with `VWorldApi.purgeTrashEntry(1)` accepting the list number. Legacy-command tab completion now offers loaded worlds for `unload`/`teleport`/`difficulty` and every managed world except the primary for `delete`. No exception or warning appeared in the server log.

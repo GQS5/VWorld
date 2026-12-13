@@ -72,8 +72,11 @@ public final class Folia12111WorldBridge {
 
     /** Folia 1.21.x versions whose internal signatures this bridge has been verified against. */
     static boolean supportsVersion(String version) {
-        return version != null && (version.contains("1.21.11") || version.contains("1.21.8")
-                || version.contains("1.21.6") || version.contains("1.21.5") || version.contains("1.21.4"));
+        if (version == null) {
+            return false;
+        }
+        // Whole-component matching: 1.21.40 must not match 1.21.4.
+        return version.trim().matches("1\\.21\\.(4|5|6|8|11)([.-].*)?");
     }
 
     private static boolean is12111() {
@@ -469,11 +472,24 @@ public final class Folia12111WorldBridge {
         int centerX = ((Number) FoliaWorldBridge.field(selection, "x")).intValue();
         int centerZ = ((Number) FoliaWorldBridge.field(selection, "z")).intValue();
         Class<?> chunkPosClass = FoliaWorldBridge.clazz("net.minecraft.world.level.ChunkPos");
-        for (int dx = -64; dx <= 64; dx++) {
-            for (int dz = -64; dz <= 64; dz++) {
-                Object pos = FoliaWorldBridge.construct(chunkPosClass, centerX + dx, centerZ + dz);
-                FoliaWorldBridge.invoke(manager, "addTicketAtLevel", unknown, pos, maxLevel, null);
+        // Resolve the constructor and the ticket method once: the 129x129 loop
+        // below runs over 16k iterations and must not re-scan the class each time.
+        java.lang.reflect.Constructor<?> chunkPos = FoliaWorldBridge.findConstructor(
+                chunkPosClass, new Object[]{centerX, centerZ});
+        chunkPos.setAccessible(true);
+        Object sample = chunkPos.newInstance(centerX, centerZ);
+        java.lang.reflect.Method addTicket = FoliaWorldBridge.findMethod(
+                manager.getClass(), "addTicketAtLevel", new Object[]{unknown, sample, maxLevel, null}, false);
+        addTicket.setAccessible(true);
+        try {
+            for (int dx = -64; dx <= 64; dx++) {
+                for (int dz = -64; dz <= 64; dz++) {
+                    Object pos = chunkPos.newInstance(centerX + dx, centerZ + dz);
+                    addTicket.invoke(manager, unknown, pos, maxLevel, null);
+                }
             }
+        } catch (java.lang.reflect.InvocationTargetException failure) {
+            throw FoliaWorldBridge.propagate(failure.getCause());
         }
     }
 

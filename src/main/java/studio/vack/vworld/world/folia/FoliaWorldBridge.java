@@ -78,7 +78,14 @@ public final class FoliaWorldBridge {
 
     /** Folia versions whose internal signatures this bridge has been verified against. */
     static boolean supportsVersion(String version) {
-        return version != null && (version.contains("26.1.2") || version.contains("26.2") || version.contains("26.3"));
+        if (version == null) {
+            return false;
+        }
+        String trimmed = version.trim();
+        // Whole-component matching: 26.20 or 26.30 must not match 26.2/26.3.
+        return trimmed.matches("26\\.1\\.2(\\..*)?")
+                || trimmed.matches("26\\.2(\\..*)?")
+                || trimmed.matches("26\\.3(\\..*)?");
     }
 
     static String minecraftVersionId() {
@@ -470,6 +477,8 @@ public final class FoliaWorldBridge {
     }
 
     static final class BridgeFailure extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         private BridgeFailure(Throwable cause) {
             super(cause);
         }

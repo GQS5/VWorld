@@ -23,6 +23,10 @@ class Folia12111WorldBridgeTest {
         assertTrue(Folia12111WorldBridge.supportsVersion("1.21.11"));
         assertFalse(Folia12111WorldBridge.supportsVersion("1.21.1"));
         assertFalse(Folia12111WorldBridge.supportsVersion("26.1.2"));
+        // A future minor must not be accepted by a substring match.
+        assertFalse(Folia12111WorldBridge.supportsVersion("1.21.40"));
+        assertFalse(Folia12111WorldBridge.supportsVersion("1.21.80"));
+        assertFalse(Folia12111WorldBridge.supportsVersion("1.21.110"));
         assertFalse(Folia12111WorldBridge.supportsVersion(null));
     }
 }

@@ -91,8 +91,12 @@ public final class PresetCommand extends BaseCommand {
         if (rulesSection != null) {
             for (String name : rulesSection.getKeys(false)) {
                 GameRule<?> rule = RuleAccessor.find(name);
+                if (rule == null) {
+                    send(sender, "preset-invalid", Map.of("preset", presetName));
+                    return;
+                }
                 Object value = RuleAccessor.parseConfigValue(rule, rulesSection.get(name));
-                if (rule == null || value == null) {
+                if (value == null) {
                     send(sender, "preset-invalid", Map.of("preset", presetName));
                     return;
                 }

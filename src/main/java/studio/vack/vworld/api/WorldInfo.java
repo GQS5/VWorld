@@ -5,7 +5,8 @@ import org.bukkit.Location;
 import org.bukkit.World;
 
 /**
- * Immutable snapshot of one world as known to VWorld.
+ * Snapshot of one world as known to VWorld. The spawn location is a fresh copy
+ * taken at snapshot time; the record itself holds no mutable VWorld state.
  *
  * @param name        the world name
  * @param kind        the managed kind, or {@code null} for a loaded external world

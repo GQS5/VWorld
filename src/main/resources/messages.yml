@@ -59,8 +59,8 @@ messages:
     again.'
   world-import-failed: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lcould not be registered.
     Nothing was changed; check the console.'
-  world-delete-not-unloaded: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lstill has players in
-    it. Move them out and try again.'
+  world-delete-not-unloaded: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lcould not be unloaded;
+    players may still be inside. Move them out and try again.'
   world-delete-evicted: '&#FFB020&lMoved &f{count} &7player(s) out of &f{world} &#FFB020&lbefore
     deleting it.'
   world-deleted: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lwas moved to the trash. Restore
@@ -95,7 +95,7 @@ messages:
     compatible safe runtime world lifecycle API. World create/load/unload is disabled
     on Folia; use Paper for these operations.'
   invalid-name: '&#FF4D4D&lInvalid world name. Use 1-32 letters, numbers, underscores
-    or hyphens, and do not start with a dot.'
+    or hyphens, starting with a letter or number (dots are not allowed).'
   invalid-type: '&#FF4D4D&lUnknown world type. Use &fvoid &#FF4D4D&lor &fnormal&#FF4D4D&l.'
   world-exists-loaded: '&#FFB020&lWorld &f{world} &#FFB020&lis already loaded.'
   world-already-managed: '&#FFB020&lWorld &f{world} &#FFB020&lis already registered
@@ -195,4 +195,4 @@ messages:
   teleport-failed: '&#FF4D4D&lCould not teleport to &f{world}&#FF4D4D&l; the destination
     chunk could not be loaded.'
   teleport-others-denied: '&#FF4D4D&lYou cannot teleport other players.'
-messages-version: 7
+messages-version: 8

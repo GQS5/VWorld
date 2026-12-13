@@ -295,10 +295,11 @@ public final class TabSuggestions {
         List<String> worlds;
         switch (sub) {
             case "info" -> worlds = source.worldNames();
-            case "load", "unload" -> worlds = access.canManage() ? source.loadableManagedWorldNames() : List.of();
+            case "load" -> worlds = access.canManage() ? source.loadableManagedWorldNames() : List.of();
+            case "unload" -> worlds = access.canManage() ? source.loadedManagedWorldNames() : List.of();
             case "delete" -> worlds = access.canDanger() ? source.deletableManagedWorldNames() : List.of();
-            case "teleport" -> worlds = access.canTeleport() ? source.worldNames() : List.of();
-            default -> worlds = access.canManage() ? source.worldNames() : List.of();
+            case "teleport" -> worlds = access.canTeleport() ? source.loadedWorldNames() : List.of();
+            default -> worlds = access.canManage() ? source.loadedWorldNames() : List.of();
         }
         return filter(token, worlds);
     }

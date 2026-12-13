@@ -25,12 +25,14 @@ public final class MessageMigrations {
 
     public static final String VERSION_KEY = "messages-version";
     /** Bumped whenever the bundled messages change in a way existing files must adopt. */
-    public static final int CURRENT_VERSION = 7;
+    public static final int CURRENT_VERSION = 8;
 
     /** Previous bundled defaults, used to restyle untouched messages only. */
     private static final String PREVIOUS_BUNDLE = "/messages-v5.yml";
     /** Version 6 defaults, used to adopt the wording that changed in version 7. */
     private static final String VERSION_SIX_BUNDLE = "/messages-v6.yml";
+    /** Version 7 defaults, used to adopt the wording polished in version 8. */
+    private static final String VERSION_SEVEN_BUNDLE = "/messages-v7.yml";
 
     private static final String LEGACY_WORLD_DELETED =
             "&aWorld &b{world} &awas removed from VWorld and its folder was moved to &fplugins/VWorld/trash/{trash}&a. Delete that folder when you are sure.";
@@ -61,11 +63,18 @@ public final class MessageMigrations {
         // help block documents a tree that no longer exists, so the bundled help
         // replaces it; the previous file is backed up first.
         if (messages.getInt(VERSION_KEY, 0) < 7 && targetVersion >= 7) {
-            changed |= adoptChangedDefaults(messages, bundled);
+            changed |= adoptChangedDefaults(messages, bundled, VERSION_SIX_BUNDLE);
             if (messages.isSet("messages.help")) {
                 messages.set("messages.help", bundled.getStringList("messages.help"));
                 changed = true;
             }
+        }
+
+        // Version 8 polishes wording that did not need a structural change
+        // (invalid world name, delete fallback). Same rule: only messages that
+        // still match the version-7 default are replaced.
+        if (messages.getInt(VERSION_KEY, 0) < 8 && targetVersion >= 8) {
+            changed |= adoptChangedDefaults(messages, bundled, VERSION_SEVEN_BUNDLE);
         }
 
         String newHeader = bundled.getString("messages.worlds-header");
@@ -150,13 +159,13 @@ public final class MessageMigrations {
     }
 
     /**
-     * Replaces every message whose current value is still exactly the version-6
-     * default with the version-7 default. This is how the compact trash list,
-     * the direct delete wording and the platform note reach existing installs
-     * without touching messages an operator has rewritten.
+     * Replaces every message whose current value is still exactly the previous
+     * bundled default with the current default. This is how wording changes
+     * reach existing installs without touching messages an operator rewrote.
      */
-    static boolean adoptChangedDefaults(YamlConfiguration messages, YamlConfiguration bundled) {
-        YamlConfiguration previous = loadBundle(VERSION_SIX_BUNDLE);
+    static boolean adoptChangedDefaults(YamlConfiguration messages, YamlConfiguration bundled,
+                                        String previousBundle) {
+        YamlConfiguration previous = loadBundle(previousBundle);
         if (previous == null) {
             return false;
         }

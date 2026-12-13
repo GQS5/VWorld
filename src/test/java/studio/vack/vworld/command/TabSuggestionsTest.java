@@ -243,13 +243,14 @@ class TabSuggestionsTest {
                 TabSuggestions.complete(SOURCE, new String[]{"info", ""}));
         assertEquals(List.of("survival", "skyblock"),
                 TabSuggestions.complete(SOURCE, new String[]{"load", ""}));
-        assertEquals(List.of("survival", "skyblock"),
+        // unload, teleport and difficulty act on loaded worlds only.
+        assertEquals(List.of("survival"),
                 TabSuggestions.complete(SOURCE, new String[]{"unload", ""}));
         assertEquals(List.of("survival"),
                 TabSuggestions.complete(SOURCE, new String[]{"delete", ""}));
-        assertEquals(List.of("lobby", "survival", "testvoid"),
+        assertEquals(List.of("lobby", "testvoid"),
                 TabSuggestions.complete(SOURCE, new String[]{"teleport", ""}));
-        assertEquals(List.of("lobby", "survival", "testvoid"),
+        assertEquals(List.of("lobby", "testvoid"),
                 TabSuggestions.complete(SOURCE, new String[]{"difficulty", ""}));
         // Load/unload/difficulty need manage; delete needs danger; teleport needs teleport.
         TabSuggestions.Access readOnly = new TabSuggestions.Access(false, false, false);

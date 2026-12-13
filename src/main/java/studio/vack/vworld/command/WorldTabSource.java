@@ -34,7 +34,9 @@ public final class WorldTabSource implements TabSuggestions.Source {
 
     @Override
     public List<String> loadedWorldNames() {
-        return new ArrayList<>(new TreeSet<>(worlds.getLoadedWorldNames()));
+        TreeSet<String> sorted = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        sorted.addAll(worlds.getLoadedWorldNames());
+        return new ArrayList<>(sorted);
     }
 
     @Override
@@ -74,12 +76,14 @@ public final class WorldTabSource implements TabSuggestions.Source {
 
     @Override
     public List<String> deletableManagedWorldNames() {
-        // Delete also unregisters a managed world whose folder is already gone,
-        // so candidates are every registered world that is not currently loaded.
-        Set<String> loaded = worlds.getLoadedWorldNames();
+        // Delete evacuates occupants and unloads a loaded world, so every
+        // registered world qualifies except the primary one (never deleted by
+        // suggestion, even when the protection config is off).
+        String primary = org.bukkit.Bukkit.getWorlds().isEmpty()
+                ? null : org.bukkit.Bukkit.getWorlds().get(0).getName();
         TreeSet<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (WorldRecord record : worlds.getRecords()) {
-            if (!loaded.contains(record.name())) {
+            if (primary == null || !primary.equalsIgnoreCase(record.name())) {
                 names.add(record.name());
             }
         }

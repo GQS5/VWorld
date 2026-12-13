@@ -107,6 +107,15 @@ public final class TrashStore {
         } catch (IOException | InvalidConfigurationException exception) {
             return Optional.empty();
         }
+        Object rawVersion = yaml.get("trash-version");
+        if (rawVersion != null) {
+            // A metadata file from a newer VWorld may mean something different;
+            // treat it as a legacy entry instead of guessing.
+            if (!(rawVersion instanceof Number version) || version.intValue() < 1
+                    || version.intValue() > METADATA_VERSION) {
+                return Optional.empty();
+            }
+        }
         Object rawName = yaml.get("world-name");
         Object rawType = yaml.get("type");
         Object rawEnvironment = yaml.get("environment");
@@ -197,6 +206,24 @@ public final class TrashStore {
         String wanted = selector.trim();
         List<TrashEntry> entries = listEntries();
 
+        // The number shown by `trash list` is the primary selector. Ids always
+        // contain a timestamp, so a purely numeric value can only be an index
+        // (a world literally named "1" is still selectable by its full id).
+        if (wanted.chars().allMatch(Character::isDigit)) {
+            int index;
+            try {
+                index = Integer.parseInt(wanted);
+            } catch (NumberFormatException overflow) {
+                throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
+                        "Trash entry number '" + wanted + "' is out of range.");
+            }
+            if (index < 1 || index > entries.size()) {
+                throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
+                        "Trash entry number '" + wanted + "' is out of range.");
+            }
+            return entries.get(index - 1);
+        }
+
         List<TrashEntry> exactId = entries.stream()
                 .filter(entry -> entry.id().equalsIgnoreCase(wanted)).toList();
         if (exactId.size() == 1) {
@@ -278,7 +305,12 @@ public final class TrashStore {
         if (entry.originalPath() == null || entry.originalPath().isBlank() || entry.worldName() == null) {
             return Optional.empty();
         }
-        Path relative = Path.of(entry.originalPath());
+        Path relative;
+        try {
+            relative = Path.of(entry.originalPath());
+        } catch (java.nio.file.InvalidPathException invalid) {
+            return Optional.empty();
+        }
         if (relative.isAbsolute()) {
             return Optional.empty();
         }

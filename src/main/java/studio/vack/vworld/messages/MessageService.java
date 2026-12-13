@@ -14,13 +14,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Map;
 
 public final class MessageService {
 
     private final JavaPlugin plugin;
-    private YamlConfiguration messages;
+    /** Replaced by reload() and read from region threads on Folia, hence volatile. */
+    private volatile YamlConfiguration messages;
 
     public MessageService(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -36,40 +41,66 @@ public final class MessageService {
         YamlConfiguration bundled = loadBundled();
         YamlConfiguration loaded = YamlConfiguration.loadConfiguration(file);
         boolean dirty = false;
+        boolean postponed = false;
 
         if (bundled != null) {
             int targetVersion = bundled.getInt(MessageMigrations.VERSION_KEY, MessageMigrations.CURRENT_VERSION);
             int currentVersion = loaded.getInt(MessageMigrations.VERSION_KEY, 0);
             if (currentVersion < targetVersion) {
+                boolean backedUp = false;
                 try {
                     File backup = MessageMigrations.backup(file).toFile();
                     plugin.getLogger().info("Upgrading messages.yml to version " + targetVersion
                             + "; the previous file was copied to " + backup.getName() + ".");
                     BackupFiles.prune(file.getParentFile().toPath(), "messages.yml.bak-", 1);
+                    backedUp = true;
                 } catch (IOException exception) {
-                    plugin.getLogger().warning("Could not back up messages.yml before upgrading it: "
-                            + exception.getMessage());
+                    postponed = true;
+                    plugin.getLogger().warning("Could not back up messages.yml before upgrading it; "
+                            + "the upgrade is postponed to the next start: " + exception.getMessage());
                 }
-                if (MessageMigrations.migrate(loaded, bundled, targetVersion)) {
+                if (backedUp && MessageMigrations.migrate(loaded, bundled, targetVersion)) {
                     dirty = true;
                 }
             }
 
             // Keys added in later releases resolve even if the operator never
             // edits the file. Values already present are never replaced here.
-            dirty |= hasMissingKeys(loaded, bundled);
+            // When the upgrade was postponed, the file is left untouched too.
+            dirty |= !postponed && hasMissingKeys(loaded, bundled);
             loaded.setDefaults(bundled);
             loaded.options().copyDefaults(true);
         }
 
         if (dirty) {
             try {
-                loaded.save(file);
+                saveAtomically(loaded, file);
             } catch (IOException exception) {
                 plugin.getLogger().warning("Could not write the upgraded messages.yml: " + exception.getMessage());
             }
         }
         messages = loaded;
+    }
+
+    /**
+     * Writes through a temporary sibling and an atomic replacement, so a crash
+     * during the upgrade cannot leave a truncated messages.yml behind.
+     */
+    private static void saveAtomically(YamlConfiguration configuration, File file) throws IOException {
+        Path target = file.toPath();
+        Path parent = target.toAbsolutePath().getParent();
+        Path temporary = Files.createTempFile(parent, "messages-", ".yml.tmp");
+        try {
+            configuration.save(temporary.toFile());
+            try {
+                Files.move(temporary, target,
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
     private YamlConfiguration loadBundled() {

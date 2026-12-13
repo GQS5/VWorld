@@ -1,11 +1,11 @@
-# VWorld 1.2.0 - Build and verification status
+# VWorld 1.2.1 - Build and verification status
 
 ## Current status
 
 Built, unit-tested, and live-tested. The source in this package compiles without manual edits and produces:
 
 ```text
-build/libs/VWorld-1.2.0.jar
+build/libs/VWorld-1.2.1.jar
 ```
 
 ## Verification performed
@@ -13,8 +13,8 @@ build/libs/VWorld-1.2.0.jar
 ### Unit tests
 
 - `./gradlew clean test build` (Gradle 8.14.3, JDK 21) completed successfully.
-- 113 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
-- 1.2.0 adds the configurable 3×3 starter platform on Void worlds, the grouped `/vworld world <world> <action>` command tree with tab completion at every depth (including the hidden flat aliases), the explicit no-confirm delete with automatic evacuation, and the compact numbered trash list.
+- 117 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
+- 1.2.1 fixes the audit findings: Folia region coordinates for the platform, floating spawn on upgraded Void worlds, one shared threaded delete for command and API, case-insensitive world-name snapshots, async trash purge, whole-component Folia version matching, atomic config/message writes, and messages v8.
 
 Suite coverage highlights:
 
@@ -22,7 +22,7 @@ Suite coverage highlights:
 | --- | --- |
 | Registry parsing, atomic writes, external change detection, schema versions | `WorldRegistryTest` (14) |
 | Legacy/hex colour translation | `LegacyColorsTest` (5) |
-| `messages.yml` version 1 to 7 migrations, selective restyle, and help replacement | `MessageMigrationsTest` (14) |
+| `messages.yml` version 1 to 8 migrations, selective restyle, and help replacement | `MessageMigrationsTest` (16) |
 | Message rendering and placeholder handling | `MessageServiceTest` (5) |
 | Bundled defaults resolve newly added keys | `MessageDefaultsTest` (1) |
 | Preset schema gate | `PresetSchemaTest` (4) |
@@ -32,7 +32,7 @@ Suite coverage highlights:
 | Comment-preserving `config.yml` edits | `ConfigEditorTest` (8) |
 | Comment-preserving `void-platform` config upgrade | `ConfigMigrationsTest` (4) |
 | `world <world> <action>` argument rewriting | `WorldCommandTest` (3) |
-| Trash metadata, legacy entries, selector resolution, path safety | `TrashStoreTest` (7) |
+| Trash metadata, legacy entries, selector resolution, path safety | `TrashStoreTest` (9) |
 | Folia bridge fail-closed detection and dimension names | `FoliaWorldBridgeTest` (3) |
 | Folia 1.21.11 bridge fail-closed detection | `Folia12111WorldBridgeTest` (2) |
 | Public API defaults for legacy implementations | `VWorldApiDefaultsTest` (3) |
@@ -79,6 +79,7 @@ Exercised on Folia: detection warning, lifecycle commands (`create`, `load`, `un
 - **Public API:** a probe plugin consuming only the ServicesManager registration exercised info/flags, portal close/open (verified against `/vworld portal status`), unload/load, delete, trash list/restore/purge, and reload on Paper, plus Folia/bridge/lifecycle flags on Folia 26.1.2. Legacy implementations that only implement the original methods keep working through the new default methods.
 - **1.1.0 message theme:** upgrading a live v5 `messages.yml` on Paper 1.21.1 logged the version 6 upgrade, copied the previous file to a timestamped backup, pruned the five older backups down to one, restyled every untouched default (violet gradient prefix, hex success/warning/error colours), added the teleport lines, and left a customised `no-permission` value intact. `/vworld help` at runtime printed the new theme and the teleport line; no `Missing message` or linkage errors appeared.
 - **1.1.0 teleport wiring:** `/vworld teleport` from the console returned `player-only`, `/vworld teleport <unknown>` returned the not-found path with the themed error, and `teleport <world> <player>` requires `vworld.teleport.others`. A full movement test requires a connected player and is repeated on demand.
+- **1.2.1 audit fixes (Paper 1.21.1):** `messages.yml` upgraded v7 to v8 with exactly one backup kept. A Void world with spawn raised to y=90 was lowered to y=60 on load; a stone block at y=70 in that column kept the spawn at y=90. `/vworld world <world> delete` moved a connected player to the primary world, unloaded the world and trashed it; the numbered entry was restored by index, loaded again (platform present), deleted and purged asynchronously. Through the public API, `deleteWorld` did the same with a player inside, `importWorld` adopted a loaded external world, and `purgeTrashEntry("1")` accepted the list number. Legacy tab completion returned loaded worlds for `unload`/`teleport`/`difficulty` and all managed worlds except the primary for `delete`. The server log contained no warning or exception.
 
 ## Production hardening included
 

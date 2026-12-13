@@ -372,6 +372,9 @@ public final class WorldRegistry {
     }
 
     private static final class RegistryDataException extends Exception {
+
+        private static final long serialVersionUID = 1L;
+
         private RegistryDataException(String message) {
             super(message);
         }

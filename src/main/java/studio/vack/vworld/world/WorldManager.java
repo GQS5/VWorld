@@ -14,13 +14,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentSkipListSet;
+import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 
@@ -32,6 +37,9 @@ public final class WorldManager {
     private final WorldRegistry registry;
     private final TrashStore trashStore;
     private final Set<String> loadedWorldNames = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
+    /** Serialises trash mutations: the purge deletion can now run off the main thread. */
+    private final java.util.concurrent.atomic.AtomicBoolean trashMutation =
+            new java.util.concurrent.atomic.AtomicBoolean();
     private volatile Boolean folia;
 
     public WorldManager(JavaPlugin plugin, WorldRegistry registry) {
@@ -103,9 +111,11 @@ public final class WorldManager {
     }
 
     public Set<String> getManagedWorldNames() {
-        Set<String> names = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
+        // Keep the case-insensitive comparator: containing "TestVoid" must match
+        // a world stored as "testvoid" (Bukkit world lookup is case-insensitive).
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         registry.all().forEach(record -> names.add(record.name()));
-        return Set.copyOf(names);
+        return Collections.unmodifiableSet(names);
     }
 
     public Collection<WorldRecord> getRecords() {
@@ -121,7 +131,7 @@ public final class WorldManager {
     }
 
     public Set<String> getLoadedWorldNames() {
-        return Set.copyOf(loadedWorldNames);
+        return Collections.unmodifiableSet(new TreeSet<>(loadedWorldNames));
     }
 
     public boolean isLoadCandidate(String name) {
@@ -221,6 +231,150 @@ public final class WorldManager {
 
     public CompletableFuture<World> loadWorldAsync(String name) {
         return runLifecycle(() -> loadWorldNow(name));
+    }
+
+    /**
+     * Adopts an already loaded world on the platform lifecycle thread. The
+     * synchronous {@link #importWorld(String, WorldKind)} touches the live
+     * Bukkit world map, so API callers must use this asynchronous form instead
+     * of running it on an arbitrary thread.
+     */
+    public CompletableFuture<WorldRecord> importWorldAsync(String name, WorldKind kind) {
+        return runLifecycle(() -> importWorld(name, kind));
+    }
+
+    /** Outcome of a full managed-world deletion. */
+    public record DeleteOutcome(int evictedPlayers, Path trashFolder) {
+    }
+
+    /**
+     * Deletes a managed world like the command: occupants are moved to the
+     * primary world, the world is unloaded (with retries), and its folder is
+     * moved to the trash. The whole sequence runs on the platform lifecycle
+     * thread; only the asynchronous player teleports hop off it.
+     */
+    public CompletableFuture<DeleteOutcome> deleteManagedWorldAsync(String name) {
+        CompletableFuture<DeleteOutcome> future = new CompletableFuture<>();
+        runLifecycle(() -> {
+            startDelete(name, future, 0, 0);
+            return null;
+        }).whenComplete((ignored, error) -> {
+            // A lifecycle rejection (for example Folia without the bridge) never
+            // runs the supplier, so forward it instead of leaving the caller hanging.
+            if (error != null) {
+                future.completeExceptionally(unwrapCompletion(error));
+            }
+        });
+        return future;
+    }
+
+    private void startDelete(String name, CompletableFuture<DeleteOutcome> future, int attempt, int evicted) {
+        if (future.isDone()) {
+            return;
+        }
+        try {
+            World world = Bukkit.getWorld(name);
+            if (world == null) {
+                finishDelete(name, future, evicted);
+                return;
+            }
+            World primary = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
+            if (primary != null && primary.getUID().equals(world.getUID())
+                    && plugin.getConfig().getBoolean("settings.protect-primary-world", true)) {
+                future.completeExceptionally(new WorldOperationException(
+                        WorldOperationException.Code.PRIMARY_WORLD_PROTECTED,
+                        "The primary world is protected."));
+                return;
+            }
+            List<org.bukkit.entity.Player> players = new ArrayList<>(world.getPlayers());
+            if (players.isEmpty()) {
+                unloadForDelete(name, future, attempt, evicted);
+                return;
+            }
+            if (primary == null) {
+                future.completeExceptionally(new WorldOperationException(
+                        WorldOperationException.Code.WORLD_HAS_PLAYERS,
+                        "Cannot move players out: there is no primary world."));
+                return;
+            }
+            org.bukkit.Location destination = primary.getSpawnLocation();
+            List<CompletableFuture<Boolean>> moves = new ArrayList<>(players.size());
+            for (org.bukkit.entity.Player player : players) {
+                moves.add(player.teleportAsync(destination));
+            }
+            CompletableFuture.allOf(moves.toArray(CompletableFuture[]::new))
+                    .whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            future.completeExceptionally(new WorldOperationException(
+                                    WorldOperationException.Code.WORLD_HAS_PLAYERS,
+                                    "Players could not be moved out of the world.", unwrapCompletion(error)));
+                            return;
+                        }
+                        scheduleLifecycle(() -> unloadForDelete(name, future, 0, players.size()));
+                    });
+        } catch (Throwable failure) {
+            future.completeExceptionally(failure);
+        }
+    }
+
+    private void unloadForDelete(String name, CompletableFuture<DeleteOutcome> future, int attempt, int evicted) {
+        if (future.isDone()) {
+            return;
+        }
+        unloadWorldAsync(name).whenComplete((unloaded, error) -> {
+            if (error == null && Boolean.TRUE.equals(unloaded)) {
+                scheduleLifecycle(() -> finishDelete(name, future, evicted));
+                return;
+            }
+            Throwable root = unwrapCompletion(error);
+            if (root instanceof WorldOperationException operation
+                    && operation.code() == WorldOperationException.Code.WORLD_HAS_PLAYERS
+                    && attempt < 3) {
+                // A just-finished async teleport can still be reflected in the
+                // world's player list for a tick; retry briefly.
+                Bukkit.getGlobalRegionScheduler().runDelayed(plugin,
+                        task -> unloadForDelete(name, future, attempt + 1, evicted), 2L);
+                return;
+            }
+            if (root instanceof WorldOperationException operation
+                    && operation.code() == WorldOperationException.Code.NOT_LOADED) {
+                scheduleLifecycle(() -> finishDelete(name, future, evicted));
+                return;
+            }
+            future.completeExceptionally(root != null
+                    ? root
+                    : new WorldOperationException(WorldOperationException.Code.WORLD_STILL_LOADED,
+                            "The server refused to unload the world."));
+        });
+    }
+
+    /** Runs on the lifecycle thread: moves the folder to the trash and unregisters the world. */
+    private void finishDelete(String name, CompletableFuture<DeleteOutcome> future, int evicted) {
+        if (future.isDone()) {
+            return;
+        }
+        try {
+            Path trash = deleteWorld(name);
+            future.complete(new DeleteOutcome(evicted, trash));
+        } catch (Throwable failure) {
+            future.completeExceptionally(failure);
+        }
+    }
+
+    private void scheduleLifecycle(Runnable runnable) {
+        runLifecycle(() -> {
+            runnable.run();
+            return null;
+        });
+    }
+
+    private static Throwable unwrapCompletion(Throwable failure) {
+        Throwable current = failure;
+        while ((current instanceof CompletionException || current instanceof ExecutionException)
+                && current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 
     public CompletableFuture<Boolean> unloadWorldAsync(String name) {
@@ -414,6 +568,18 @@ public final class WorldManager {
      * @return the restored entry, with {@code folder} pointing at the restored location
      */
     public TrashEntry restoreTrashEntry(String selector) {
+        if (!trashMutation.compareAndSet(false, true)) {
+            throw new WorldOperationException(WorldOperationException.Code.TRASH_RESTORE_FAILED,
+                    "Another trash operation is still running; try again when it finishes.");
+        }
+        try {
+            return restoreTrashEntryNow(selector);
+        } finally {
+            trashMutation.set(false);
+        }
+    }
+
+    private TrashEntry restoreTrashEntryNow(String selector) {
         TrashEntry entry = resolveTrashEntry(selector, WorldOperationException.Code.TRASH_RESTORE_FAILED);
         if (!trashStore.isTrashEntryFolder(entry.folder())) {
             throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
@@ -475,6 +641,36 @@ public final class WorldManager {
      * folder is never a valid target.
      */
     public TrashEntry purgeTrashEntry(String selector) {
+        if (!trashMutation.compareAndSet(false, true)) {
+            throw new WorldOperationException(WorldOperationException.Code.TRASH_PURGE_FAILED,
+                    "Another trash operation is still running; try again when it finishes.");
+        }
+        try {
+            return purgeTrashEntryNow(selector);
+        } finally {
+            trashMutation.set(false);
+        }
+    }
+
+    /**
+     * Purges a trash entry on the async scheduler. Deleting a large world tree
+     * can take seconds, so it must not block a server tick. Restore and purge
+     * are serialised by an internal guard because they move or delete the same
+     * folders.
+     */
+    public CompletableFuture<TrashEntry> purgeTrashEntryAsync(String selector) {
+        CompletableFuture<TrashEntry> future = new CompletableFuture<>();
+        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+            try {
+                future.complete(purgeTrashEntry(selector));
+            } catch (Throwable failure) {
+                future.completeExceptionally(failure);
+            }
+        });
+        return future;
+    }
+
+    private TrashEntry purgeTrashEntryNow(String selector) {
         TrashEntry entry = resolveTrashEntry(selector, WorldOperationException.Code.TRASH_PURGE_FAILED);
         if (!trashStore.isTrashEntryFolder(entry.folder())) {
             throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
@@ -631,7 +827,7 @@ public final class WorldManager {
         }
 
         loadedWorldNames.add(world.getName());
-        platform.ensure(plugin, world);
+        schedulePlatformWork(world, platform);
         return world;
     }
 
@@ -667,8 +863,26 @@ public final class WorldManager {
             throw new IllegalStateException("The server returned no World after loading.");
         }
         loadedWorldNames.add(world.getName());
-        platform.ensure(plugin, world);
+        schedulePlatformWork(world, platform);
         return world;
+    }
+
+    /**
+     * Draws/repairs the starter platform and lowers a floating spawn. Failure
+     * here must never turn an already created or loaded world into a reported
+     * failure, so it is logged instead of propagated.
+     */
+    private void schedulePlatformWork(World world, VoidPlatform platform) {
+        if (!platform.enabled()) {
+            return;
+        }
+        try {
+            platform.ensure(plugin, world);
+            platform.ensureSpawn(plugin, world);
+        } catch (RuntimeException failure) {
+            plugin.getLogger().log(Level.WARNING,
+                    "Could not schedule the Void starter platform for '" + world.getName() + "'.", failure);
+        }
     }
 
     private World checkedWorldForUnload(String name) {
@@ -748,6 +962,13 @@ public final class WorldManager {
 
         for (WorldRecord record : registry.all()) {
             if (!record.autoLoad() || Bukkit.getWorld(record.name()) != null) {
+                continue;
+            }
+            if (!isFoliaBridgeSupported() && resolveWorldFolder(record.name()) == null) {
+                // A registered world whose folder was removed by hand must not
+                // produce a full stack trace on every startup.
+                plugin.getLogger().warning("Skipping auto-load of managed world '" + record.name()
+                        + "': its world folder is missing.");
                 continue;
             }
             loadWorldAsync(record.name()).whenComplete((world, error) -> {

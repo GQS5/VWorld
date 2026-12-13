@@ -5,8 +5,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Level;
@@ -34,12 +36,28 @@ public final class ConfigMigrations {
             String raw = Files.readString(path, StandardCharsets.UTF_8);
             String updated = apply(raw);
             if (!updated.equals(raw)) {
-                Files.writeString(path, updated, StandardCharsets.UTF_8);
+                writeAtomically(path, updated);
                 plugin.getLogger().info("config.yml gained the settings.void-platform defaults.");
             }
         } catch (IOException failure) {
             plugin.getLogger().log(Level.WARNING,
                     "Could not update config.yml with the Void platform defaults.", failure);
+        }
+    }
+
+    /** Replaces config.yml through a temporary sibling so a crash cannot truncate it. */
+    private static void writeAtomically(Path path, String content) throws IOException {
+        Path temporary = path.resolveSibling(path.getFileName() + ".tmp");
+        try {
+            Files.writeString(temporary, content, StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, path,
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 

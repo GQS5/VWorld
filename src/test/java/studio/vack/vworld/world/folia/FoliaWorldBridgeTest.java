@@ -22,6 +22,10 @@ class FoliaWorldBridgeTest {
         assertTrue(FoliaWorldBridge.supportsVersion("26.3"));
         assertFalse(FoliaWorldBridge.supportsVersion("1.21.11"));
         assertFalse(FoliaWorldBridge.supportsVersion("26.4"));
+        // A future minor must not be accepted by a substring match.
+        assertFalse(FoliaWorldBridge.supportsVersion("26.20"));
+        assertFalse(FoliaWorldBridge.supportsVersion("26.30"));
+        assertFalse(FoliaWorldBridge.supportsVersion("26.1.20"));
         assertFalse(FoliaWorldBridge.supportsVersion(null));
     }
 

@@ -119,19 +119,14 @@ public final class VWorldApiImpl implements VWorldApi {
 
     @Override
     public CompletableFuture<WorldInfo> importWorld(String worldName, WorldKind kind) {
-        return CompletableFuture.supplyAsync(() -> {
-            WorldRecord record = worldManager.importWorld(worldName, kind);
-            return getWorldInfo(record.name()).orElseThrow(() ->
-                    new IllegalStateException("Imported world '" + record.name() + "' has no info snapshot."));
-        });
+        return worldManager.importWorldAsync(worldName, kind)
+                .thenApply(record -> getWorldInfo(record.name()).orElseThrow(() ->
+                        new IllegalStateException("Imported world '" + record.name() + "' has no info snapshot.")));
     }
 
     @Override
     public CompletableFuture<Boolean> deleteWorld(String worldName) {
-        return CompletableFuture.supplyAsync(() -> {
-            worldManager.deleteWorld(worldName);
-            return true;
-        });
+        return worldManager.deleteManagedWorldAsync(worldName).thenApply(outcome -> true);
     }
 
     @Override
@@ -190,11 +185,34 @@ public final class VWorldApiImpl implements VWorldApi {
 
     @Override
     public CompletableFuture<Boolean> teleportPlayer(Player player, String worldName) {
-        World world = worldManager.getLoadedWorld(worldName);
-        if (player == null || world == null) {
+        if (player == null) {
             return CompletableFuture.completedFuture(false);
         }
-        return player.teleportAsync(world.getSpawnLocation());
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        // Resolve and read the spawn on the thread that owns them, then let
+        // teleportAsync load the destination chunk. This is safe from any
+        // caller thread on both Paper and Folia.
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            World world = worldManager.getLoadedWorld(worldName);
+            if (world == null) {
+                result.complete(false);
+                return;
+            }
+            try {
+                Bukkit.getRegionScheduler().run(plugin, world, 0, 0, regionTask ->
+                        player.teleportAsync(world.getSpawnLocation()).whenComplete((moved, error) -> {
+                            if (error != null) {
+                                result.completeExceptionally(error);
+                            } else {
+                                result.complete(Boolean.TRUE.equals(moved));
+                            }
+                        }));
+            } catch (RuntimeException failure) {
+                // The world may have unloaded between the two scheduler hops.
+                result.completeExceptionally(failure);
+            }
+        });
+        return result;
     }
 
     @Override

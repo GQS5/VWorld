@@ -229,6 +229,34 @@ class MessageMigrationsTest {
         assertEquals(bundled.getStringList("messages.help"), user.getStringList("messages.help"));
     }
 
+    @Test
+    void adoptsVersionEightWording() throws Exception {
+        YamlConfiguration bundled = resource("/messages.yml");
+        YamlConfiguration user = resource("/messages-v7.yml");
+        user.set("messages.no-permission", "&cCustom permission text.");
+
+        assertTrue(MessageMigrations.migrate(user, bundled, 8));
+
+        assertEquals(8, user.getInt(MessageMigrations.VERSION_KEY));
+        assertEquals(bundled.getString("messages.invalid-name"), user.getString("messages.invalid-name"),
+                "the polished world-name hint replaces the old default");
+        assertEquals(bundled.getString("messages.world-delete-not-unloaded"),
+                user.getString("messages.world-delete-not-unloaded"));
+        assertEquals("&cCustom permission text.", user.getString("messages.no-permission"),
+                "custom wording survives the polish upgrade");
+    }
+
+    @Test
+    void keepsCustomisedMessagesAtVersionEight() throws Exception {
+        YamlConfiguration bundled = resource("/messages.yml");
+        YamlConfiguration user = resource("/messages-v7.yml");
+        user.set("messages.invalid-name", "&7My own name hint");
+
+        MessageMigrations.migrate(user, bundled, 8);
+
+        assertEquals("&7My own name hint", user.getString("messages.invalid-name"));
+    }
+
     private static YamlConfiguration resource(String path) throws Exception {
         try (InputStream stream = MessageMigrationsTest.class.getResourceAsStream(path)) {
             assertNotNull(stream, path);

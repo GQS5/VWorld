@@ -123,6 +123,38 @@ class TrashStoreTest {
     }
 
     @Test
+    void resolvesTheNumberShownByTheList() throws Exception {
+        TrashStore store = store();
+        Path first = entryFolder(store, "spawn-20261212-140000-111-111");
+        Path second = entryFolder(store, "nether-20261212-150000-222-222");
+        store.writeMetadata(first, new TrashMetadata("spawn", WorldKind.VOID,
+                World.Environment.NORMAL, true, 1L, 100L, "spawn"));
+        store.writeMetadata(second, new TrashMetadata("nether", WorldKind.NORMAL,
+                World.Environment.NETHER, true, 2L, 200L, "world_nether"));
+
+        List<TrashEntry> listed = store.listEntries();
+        assertEquals("nether-20261212-150000-222-222", listed.get(0).id(), "newest deletion first");
+        assertEquals(listed.get(0).id(), store.resolve("1").id());
+        assertEquals(listed.get(1).id(), store.resolve("2").id());
+
+        WorldOperationException outOfRange = assertThrows(WorldOperationException.class,
+                () -> store.resolve("3"));
+        assertEquals(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND, outOfRange.code());
+    }
+
+    @Test
+    void metadataFromANewerTrashVersionIsTreatedAsLegacy() throws Exception {
+        TrashStore store = store();
+        Path folder = entryFolder(store, "future-20261212-143000-123-333");
+        Files.writeString(store.metadataPath(folder),
+                "trash-version: 99\nworld-name: future\ntype: VOID\nenvironment: NORMAL\n");
+
+        TrashEntry entry = store.listEntries().get(0);
+        assertFalse(entry.metadataPresent(), "a newer metadata schema must not be guessed");
+        assertFalse(entry.canRegister());
+    }
+
+    @Test
     void originalPathsStayInsideTheContainer() {
         Path container = tempDir.resolve("server");
         TrashEntry modern = new TrashEntry("spawn-x", "spawn", WorldKind.VOID, World.Environment.NORMAL,
@@ -137,6 +169,11 @@ class TrashStoreTest {
         TrashEntry mismatch = new TrashEntry("spawn-x", "spawn", WorldKind.VOID, World.Environment.NORMAL,
                 true, 1L, 2L, "someone-else", container.resolve("trash/spawn-x"), true);
         assertTrue(TrashStore.resolveOriginalPath(container, mismatch).isEmpty());
+
+        // An operator-edited metadata file can hold a path this OS rejects.
+        TrashEntry invalid = new TrashEntry("spawn-x", "spawn", WorldKind.VOID, World.Environment.NORMAL,
+                true, 1L, 2L, "bad\u0000path", container.resolve("trash/spawn-x"), true);
+        assertTrue(TrashStore.resolveOriginalPath(container, invalid).isEmpty());
 
         assertEquals("world/dimensions/minecraft/spawn",
                 TrashStore.relativeToContainer(container, container.resolve("world/dimensions/minecraft/spawn")).orElseThrow());

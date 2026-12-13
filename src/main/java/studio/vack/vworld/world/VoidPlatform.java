@@ -1,6 +1,7 @@
 package studio.vack.vworld.world;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -87,11 +88,10 @@ public record VoidPlatform(boolean enabled, Material material, int y, int radius
         int maxChunkZ = Math.floorDiv(radius, 16);
         for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
             for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
-                int blockX = chunkX << 4;
-                int blockZ = chunkZ << 4;
+                // RegionScheduler takes CHUNK coordinates, not block coordinates.
                 int targetChunkX = chunkX;
                 int targetChunkZ = chunkZ;
-                Bukkit.getRegionScheduler().run(plugin, world, blockX, blockZ, task -> {
+                Bukkit.getRegionScheduler().run(plugin, world, targetChunkX, targetChunkZ, task -> {
                     try {
                         fillIfEmpty(world, targetChunkX, targetChunkZ);
                     } catch (RuntimeException failure) {
@@ -104,6 +104,54 @@ public record VoidPlatform(boolean enabled, Material material, int y, int radius
                 });
             }
         }
+    }
+
+    /**
+     * Lowers a spawn that floats high above the platform. Worlds created before
+     * the platform existed keep their old spawn (for example y=90); entering
+     * them would drop a player onto the platform from far above. The spawn is
+     * only moved when it sits inside the platform column, the platform block is
+     * present, and every block between the platform and the spawn is air, so a
+     * build is never bypassed.
+     */
+    public void ensureSpawn(JavaPlugin plugin, World world) {
+        if (!enabled || y < world.getMinHeight() || y >= world.getMaxHeight()) {
+            return;
+        }
+        Location spawn = world.getSpawnLocation();
+        if (spawn.getBlockY() <= spawnY() || !contains(spawn.getBlockX(), spawn.getBlockZ())) {
+            return;
+        }
+        int chunkX = spawn.getBlockX() >> 4;
+        int chunkZ = spawn.getBlockZ() >> 4;
+        Bukkit.getRegionScheduler().run(plugin, world, chunkX, chunkZ, task -> {
+            try {
+                lowerSpawnIfFloating(world);
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.WARNING,
+                        "Could not adjust the Void world spawn in '" + world.getName() + "'.", failure);
+            }
+        });
+    }
+
+    private void lowerSpawnIfFloating(World world) {
+        Location spawn = world.getSpawnLocation();
+        int spawnX = spawn.getBlockX();
+        int spawnZ = spawn.getBlockZ();
+        int currentY = spawn.getBlockY();
+        if (currentY <= spawnY() || !contains(spawnX, spawnZ)) {
+            return;
+        }
+        if (isEmpty(world.getBlockAt(spawnX, y, spawnZ).getType())) {
+            // No platform under the spawn: moving down would only make it worse.
+            return;
+        }
+        for (int blockY = y + 1; blockY < currentY; blockY++) {
+            if (!isEmpty(world.getBlockAt(spawnX, blockY, spawnZ).getType())) {
+                return;
+            }
+        }
+        world.setSpawnLocation(spawnX, spawnY(), spawnZ, spawn.getYaw());
     }
 
     private void fillIfEmpty(World world, int chunkX, int chunkZ) {

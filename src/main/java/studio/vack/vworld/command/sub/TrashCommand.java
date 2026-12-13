@@ -11,6 +11,7 @@ import studio.vack.vworld.world.WorldOperationException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 /**
@@ -63,8 +64,7 @@ public final class TrashCommand extends BaseCommand {
                     usage(sender, "/vworld trash purge <number> confirm");
                     return;
                 }
-                String selector = args[2];
-                scheduleGlobal(sender, () -> purge(sender, selector));
+                purge(sender, args[2]);
             }
             default -> usage(sender, "/vworld trash <list|restore <number>|purge <number> confirm>");
         }
@@ -94,7 +94,7 @@ public final class TrashCommand extends BaseCommand {
 
     private void restore(CommandSender sender, String selector) {
         try {
-            TrashEntry restored = worlds.restoreTrashEntry(resolve(selector));
+            TrashEntry restored = worlds.restoreTrashEntry(selector);
             if (restored.canRegister()) {
                 send(sender, "trash-restored", Map.of(
                         "world", restored.worldName() == null ? "?" : restored.worldName(),
@@ -111,43 +111,32 @@ public final class TrashCommand extends BaseCommand {
     }
 
     private void purge(CommandSender sender, String selector) {
+        // The recursive delete of a large world runs on the async scheduler;
+        // restore and purge are serialised inside WorldManager.
+        CompletableFuture<TrashEntry> deletion;
         try {
-            TrashEntry purged = worlds.purgeTrashEntry(resolve(selector));
-            send(sender, "trash-purged", Map.of(
-                    "id", purged.id(),
-                    "world", purged.worldName() == null ? "?" : purged.worldName()));
-        } catch (WorldOperationException operation) {
-            handleFailure(sender, selector, "purge", operation);
+            deletion = worlds.purgeTrashEntryAsync(selector);
+        } catch (RuntimeException schedulingFailure) {
+            plugin.getLogger().log(Level.SEVERE,
+                    "Could not schedule the trash purge of '" + selector + "'.", schedulingFailure);
+            send(sender, "trash-purge-failed", Map.of("entry", selector));
+            return;
         }
-    }
-
-    /**
-     * Turns the number shown by {@code trash list} into that entry's id. Every
-     * other value is passed through, so ids and world names keep working.
-     */
-    private String resolve(String selector) {
-        String trimmed = selector == null ? "" : selector.trim();
-        if (trimmed.isEmpty() || !trimmed.chars().allMatch(Character::isDigit)) {
-            return selector;
-        }
-        int index;
-        try {
-            index = Integer.parseInt(trimmed);
-        } catch (NumberFormatException overflow) {
-            return selector;
-        }
-        try {
-            List<TrashEntry> entries = worlds.listTrashEntries();
-            if (index < 1 || index > entries.size()) {
-                throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
-                        "Trash entry number " + index + " is out of range.");
+        deletion.whenComplete((purged, error) -> {
+            if (error == null) {
+                send(sender, "trash-purged", Map.of(
+                        "id", purged.id(),
+                        "world", purged.worldName() == null ? "?" : purged.worldName()));
+                return;
             }
-            return entries.get(index - 1).id();
-        } catch (IOException exception) {
-            plugin.getLogger().log(Level.SEVERE, "Could not list the VWorld trash directory.", exception);
-            throw new WorldOperationException(WorldOperationException.Code.DELETE_FAILED,
-                    "Could not read the trash directory.", exception);
-        }
+            Throwable root = rootCause(error);
+            if (root instanceof WorldOperationException operation) {
+                handleFailure(sender, selector, "purge", operation);
+            } else {
+                plugin.getLogger().log(Level.SEVERE, "Trash purge of '" + selector + "' failed.", root);
+                send(sender, "trash-purge-failed", Map.of("entry", selector));
+            }
+        });
     }
 
     private void handleFailure(CommandSender sender, String selector, String action,

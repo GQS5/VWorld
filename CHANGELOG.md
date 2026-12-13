@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.1 - audit fixes
+
+- Void platform: the region task is now scheduled for the chunk it actually touches (Paper's `RegionScheduler` takes chunk coordinates, not block coordinates). On Folia this prevents writing platform blocks from a region that does not own them.
+- Existing Void worlds: a spawn floating above the new platform is lowered onto it when the column between them is still completely air, so entering an upgraded world no longer drops a player from y=90. Builds are never bypassed.
+- `delete` is now one shared operation for the command and the public API: occupants are moved to the primary world, the world is unloaded with retries, and the folder goes to the trash. `VWorldApi.deleteWorld` therefore behaves exactly like `/vworld world <world> delete` instead of refusing loaded worlds.
+- `VWorldApi.importWorld` and `create/load/unload/teleport` now always run their world access on the platform lifecycle thread instead of the ForkJoin common pool (`CraftServer`'s world map is not thread-safe on Paper).
+- `VWorldApi.teleportPlayer` resolves the world and reads its spawn on the owning thread before the async teleport, so it is safe from any caller thread.
+- Trash: `purge` deletes the world tree on the async scheduler instead of blocking a server tick; restore and purge are serialised by an internal guard. The numeric list selector now lives in `TrashStore`, so the API accepts it too. Metadata from a newer trash schema is treated as a legacy entry instead of being guessed, and an invalid recorded path reports a proper invalid-target error instead of a generic one.
+- `messages.yml` version 8: polished world-name hint and delete fallback, adopted only when the line still matches the version-7 default. The upgrade is now postponed when the backup cannot be written, and the file is saved through an atomic replacement.
+- `config.yml` platform migration is written through a temporary file and atomic replacement.
+- Folia bridge: version matching is now whole-component (`26.20` no longer matches `26.2`, `1.21.40` no longer matches `1.21.4`), and the 1.21.x spawn-ticket loop resolves its constructor and method once instead of 16,641 times.
+- `WorldManager` world-name snapshots keep their case-insensitive comparison (`Set.copyOf` was losing it), auto-load skips registered worlds whose folder is missing instead of logging a stack trace, and platform scheduling can no longer turn a successful create/load into a reported failure.
+- Tab completion for the hidden flat commands now offers the right worlds (`unload`, `teleport` and `difficulty` use loaded worlds; `delete` includes loaded worlds because delete unloads them).
+- Documentation: corrected the End-gateway and Folia-bridge comments, the world-name hint, the stale delete bullet and the compatibility version line.
+
 ## 1.2.0 - starter platform and grouped commands
 
 - Added a **3×3 bedrock starter platform** at `0, 59, 0` to every Void world, with the spawn point at `0, 60, 0`. It is drawn by the Void generator while a chunk generates and re-ensured when a Void world loads, but only where the slice is still entirely air, so existing builds are never overwritten. Block, radius and Y are configurable under `settings.void-platform`; `enabled: false` restores the old behaviour (empty world, spawn at `settings.void-spawn-y`).

@@ -20,9 +20,10 @@ settings:
   # Prevent unloading the server's primary world.
   protect-primary-world: true
 
-  # Close the End to players. Entry through End portals and End gateways is
-  # cancelled, while travel back out of the End is always allowed. The portal
-  # itself may still be lit; it simply cannot take anyone through until opened.
+  # Close the End to players. Entry through End portals is cancelled, while
+  # travel back out of the End is always allowed (End gateways keep working,
+  # they only exist inside the End). The portal itself may still be lit; it
+  # simply cannot take anyone through until opened.
   # Toggle at runtime with: /vworld portal end <open|close>
   block-end-portals: false
 
@@ -31,10 +32,10 @@ settings:
   # /vworld portal nether <open|close>
   block-nether-portals: false
 
-  # EXPERIMENTAL: allow VWorld to create/load/unload worlds on Folia 1.21.11
-  # and 26.1.2 by rebuilding ServerLevels through Folia-internal APIs
-  # (reflection). Folia's public Bukkit world lifecycle throws
-  # UnsupportedOperationException, so this path is version-locked, opt-in, and
-  # must be tested on a server copy first. It has no effect on Paper or on
-  # other Folia versions.
+  # EXPERIMENTAL: allow VWorld to create/load/unload worlds on Folia through
+  # Folia-internal APIs (reflection) for the builds VWorld has verified:
+  # 1.21.4-1.21.11 and 26.1.2-26.3. Folia's public Bukkit world lifecycle
+  # throws UnsupportedOperationException, so this path is version-locked,
+  # opt-in, and must be tested on a server copy first. It has no effect on
+  # Paper or on other Folia versions.
   experimental-folia-bridge: false

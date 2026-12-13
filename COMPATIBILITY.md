@@ -2,7 +2,7 @@
 
 ## Minimum supported line
 
-VWorld 1.1.0 is built against Paper API `1.21.1-R0.1-SNAPSHOT` and declares `api-version: '1.21.1'`. It is intended for Paper 1.21.1 and later. Java source and bytecode target 21.
+VWorld 1.2.1 is built against Paper API `1.21.1-R0.1-SNAPSHOT` and declares `api-version: '1.21.1'`. It is intended for Paper 1.21.1 and later. Java source and bytecode target 21.
 
 ## Why compile against 1.21.1?
 

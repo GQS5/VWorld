@@ -3,6 +3,8 @@ package studio.vack.vworld.world;
 /** Typed failure reasons for world lifecycle operations; commands should not parse English messages. */
 public final class WorldOperationException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     public enum Code {
         INVALID_NAME,
         ALREADY_LOADED,

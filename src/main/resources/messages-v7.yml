@@ -1,0 +1,198 @@
+# =========================================================
+#  VWorld - messages
+# =========================================================
+# Colours used by this file:
+#   purple   &#B15BFF   headers, world titles
+#   green    &#3DFF7A   success / info
+#   orange   &#FFB020   warnings
+#   red      &#FF4D4D   errors
+#   white    &f         values
+#   grey     &7         neutral text
+# You may edit any line; VWorld only replaces values that still
+# match the previous bundled defaults when messages-version grows.
+
+prefix: '&#D580FF&lV&#C46BFF&lW&#B356FF&lO&#A241FF&lR&#9130FF&lL&#8020FF&lD &8»&r '
+
+messages:
+  trash-header: '&#B15BFF&lTrash &8(&f{count}&8)'
+  trash-empty: '&7Trash is empty.'
+  trash-entry: '&8 - &f{index}&7. &f{world}'
+  trash-not-found: '&#FF4D4D&lNo trash entry matches &f{entry}&#FF4D4D&l.'
+  trash-ambiguous: '&#FF4D4D&lAmbiguous trash entry &f{entry}&#FF4D4D&l. Use the number
+    from &b/vworld trash list&#FF4D4D&l.'
+  trash-world-loaded: '&#FF4D4D&lWorld &f{entry} &#FF4D4D&lis already loaded; refusing
+    to restore over it.'
+  trash-world-managed: '&#FF4D4D&lWorld &f{entry} &#FF4D4D&lis already registered
+    in VWorld; refusing to restore a duplicate.'
+  trash-target-exists: '&#FF4D4D&lCannot restore &f{entry}&#FF4D4D&l because its
+    world folder already exists.'
+  trash-target-invalid: '&#FF4D4D&lCannot restore &f{entry}&#FF4D4D&l because its
+    recorded folder path is invalid.'
+  trash-restored: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lrestored and registered again.
+    It is not loaded yet.'
+  trash-restored-unregistered: '&#FFB020&lWorld &f{world} &#FFB020&lfolder was restored,
+    but it was not registered because the trash metadata is missing. Load it with
+    your world loader, then run &b/vworld import {world} <void|normal>&#FFB020&l.'
+  trash-restore-failed: '&#FF4D4D&lCould not restore trash entry &f{entry}&#FF4D4D&l.
+    Nothing was changed; check the console.'
+  trash-rollback-failed: '&#FF2D55&lCRITICAL&8 » &#FF4D4D&lTrash entry &f{entry} &#FF4D4D&lcould
+    not be restored and its folder could not be moved back to trash. Restore it
+    manually from &fplugins/VWorld/trash/&#FF4D4D&l.'
+  trash-purged: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lwas permanently deleted.'
+  trash-purge-failed: '&#FF4D4D&lCould not permanently delete trash entry &f{entry}&#FF4D4D&l.
+    Check the console.'
+  trash-list-failed: '&#FF4D4D&lCould not list the trash directory; check the console.'
+  portal-blocked-end: '&#FF4D4D&lThe End is closed right now. Ask an administrator
+    to reopen it before entering.'
+  portal-blocked-nether: '&#FF4D4D&lThe Nether is closed right now. Ask an administrator
+    to reopen it before entering.'
+  portal-end-frame-closed: '&#FFB020&lThe End is closed. This portal is remembered
+    and will not teleport anyone until it is reopened.'
+  portal-updated: '&#3DFF7A&l{portal} portals are now &f{state}&#3DFF7A&l.'
+  portal-status: '&7End portals: &f{end} &8| &7Nether portals: &f{nether}'
+  portal-save-failed: '&#FF4D4D&lCould not save config.yml. The portal state was
+    not changed; check the console.'
+  world-imported: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lis now managed by VWorld as
+    &f{type}&#3DFF7A&l.'
+  world-import-not-loaded: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lmust be loaded before
+    it can be imported. Load it with your world manager first, then run this command
+    again.'
+  world-import-failed: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lcould not be registered.
+    Nothing was changed; check the console.'
+  world-delete-not-unloaded: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lstill has players in
+    it. Move them out and try again.'
+  world-delete-evicted: '&#FFB020&lMoved &f{count} &7player(s) out of &f{world} &#FFB020&lbefore
+    deleting it.'
+  world-deleted: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lwas moved to the trash. Restore
+    it with &b/vworld trash restore&#3DFF7A&l, or purge it from &b/vworld trash list&#3DFF7A&l.'
+  world-deleted-missing-folder: '&#FFB020&lWorld &f{world} &#FFB020&lhad no folder
+    on disk; its registry entry was removed.'
+  world-delete-failed: '&#FF4D4D&lCould not delete world &f{world}&#FF4D4D&l. Nothing
+    was changed; check the console.'
+  world-delete-rollback-failed: '&#FF2D55&lCRITICAL&8 » &#FF4D4D&lWorld &f{world} &#FF4D4D&lwas
+    moved to trash but could not be removed from worlds.yml, and restoring the folder
+    failed. Restore it manually from &fplugins/VWorld/trash/&#FF4D4D&l.'
+  preset-config-unsupported: '&#FF4D4D&lPresets are disabled because presets.yml
+    declares a version this VWorld build does not support. Restore an older file
+    or upgrade VWorld.'
+  no-permission: '&#FF4D4D&lYou do not have permission to do that.'
+  player-only: '&#FF4D4D&lThis command can only be used by a player.'
+  usage: '&7Usage: &b{usage}'
+  help:
+  - '&8&m--------------------------------------------------'
+  - '&#B15BFF&lVWorld &8| &7World Management'
+  - '&7/vworld world <world> &8- &fShow that world'
+  - '&7/vworld world <world> <action> &8- &fManage that world'
+  - '&8  &7Actions: &finfo, load, unload, teleport, difficulty, time, gamerule, spawn, preset, delete'
+  - '&7/vworld list &8- &fList managed and loaded worlds'
+  - '&7/vworld create <name> <void|normal> &8- &fCreate a world'
+  - '&7/vworld import <world> <void|normal> &8- &fAdopt an already loaded world'
+  - '&7/vworld trash <list|restore|purge> &8- &fDeleted worlds'
+  - '&7/vworld portal <end|nether|both> <open|close> &8- &fPortal access'
+  - '&7/vworld reload &8- &fReload VWorld configuration'
+  - '&8&m--------------------------------------------------'
+  folia-world-lifecycle-unsupported: '&#FF4D4D&lFolia does not currently expose a
+    compatible safe runtime world lifecycle API. World create/load/unload is disabled
+    on Folia; use Paper for these operations.'
+  invalid-name: '&#FF4D4D&lInvalid world name. Use 1-32 letters, numbers, underscores
+    or hyphens, and do not start with a dot.'
+  invalid-type: '&#FF4D4D&lUnknown world type. Use &fvoid &#FF4D4D&lor &fnormal&#FF4D4D&l.'
+  world-exists-loaded: '&#FFB020&lWorld &f{world} &#FFB020&lis already loaded.'
+  world-already-managed: '&#FFB020&lWorld &f{world} &#FFB020&lis already registered
+    in VWorld.'
+  world-exists-folder: '&#FFB020&lA world folder named &f{world} &#FFB020&lalready
+    exists. Load it and use &b/vworld import {world} <void|normal>&#FFB020&l, or
+    &b/vworld world {world} load &#FFB020&lif it is managed.'
+  world-created: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lwas created as &f{type}&#3DFF7A&l.'
+  world-create-failed: '&#FF4D4D&lCould not create world &f{world}&#FF4D4D&l. Check
+    the console for details.'
+  world-create-rolled-back: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lwas not registered
+    because worlds.yml could not be saved. The new world was rolled back; check the
+    console.'
+  world-create-rollback-failed: '&#FF2D55&lCRITICAL&8 » &#FF4D4D&lWorld &f{world} &#FF4D4D&lcould
+    not be fully rolled back after a creation failure. Do not retry until you inspect
+    the world folder and console.'
+  world-not-found: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lwas not found or is not loaded.'
+  world-folder-missing: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lis registered but its
+    folder is missing.'
+  world-not-managed: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lis not registered as a VWorld-managed
+    world.'
+  world-loaded: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lloaded successfully.'
+  world-load-failed: '&#FF4D4D&lCould not load world &f{world}&#FF4D4D&l. Check the
+    console for details.'
+  world-unloaded: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lwas safely unloaded.'
+  world-unload-failed: '&#FF4D4D&lCould not unload world &f{world}&#FF4D4D&l.'
+  world-has-players: '&#FF4D4D&lMove all players out of &f{world} &#FF4D4D&lbefore
+    unloading it.'
+  primary-world-protected: '&#FF4D4D&lThe primary server world cannot be unloaded
+    through VWorld.'
+  worlds-header: '&#B15BFF&lWorlds &8(&f{count}&8)'
+  worlds-empty: '&7No worlds found.'
+  world-entry: '&8 - &f{world} &7| &f{type} &7| {status}'
+  world-info: |
+    &#B15BFF&lWorld &f{world}
+    &7Type: &f{type}
+    &7Environment: &f{environment}
+    &7Loaded: {loaded}
+    &7Difficulty: &f{difficulty}
+    &7Spawn: &f{x}, {y}, {z}
+  gamerule-list-header: '&#B15BFF&lGameRules for &f{world} &8| &7Page &f{page}&7/&f{pages}'
+  gamerule-entry: '&8 - &f{rule} &7= &f{value} &8(&7{type}&8)'
+  gamerule-updated: '&#3DFF7A&lUpdated &f{rule} &#3DFF7A&lto &f{value} &#3DFF7A&lin
+    &f{world}&#3DFF7A&l.'
+  gamerule-reset: '&#3DFF7A&lReset &f{rule} &#3DFF7A&lto its server default (&f{value}&#3DFF7A&l)
+    in &f{world}&#3DFF7A&l.'
+  gamerule-invalid: '&#FF4D4D&lUnknown GameRule: &f{rule}&#FF4D4D&l.'
+  gamerule-value-invalid: '&#FF4D4D&lInvalid value for &f{rule}&#FF4D4D&l. Expected
+    type: &f{type}&#FF4D4D&l.'
+  gamerule-default-unavailable: '&#FF4D4D&lNo default value is available for &f{rule}&#FF4D4D&l.'
+  difficulty-updated: '&#3DFF7A&lDifficulty for &f{world} &#3DFF7A&lis now &f{difficulty}&#3DFF7A&l.'
+  difficulty-invalid: '&#FF4D4D&lInvalid difficulty. Use peaceful, easy, normal or
+    hard.'
+  time-query: '&#B15BFF&lTime in &f{world}&#B15BFF&l: &f{time} &8| &7Full time: &f{full-time}'
+  time-set: '&#3DFF7A&lTime in &f{world} &#3DFF7A&lis now &f{time} &#3DFF7A&lticks.'
+  time-invalid: '&#FF4D4D&lInvalid time. Use day, noon, sunset, night, midnight or
+    ticks from 0 to 23999.'
+  time-locked: '&#3DFF7A&lDaylight cycle locked in &f{world}&#3DFF7A&l.'
+  time-unlocked: '&#3DFF7A&lDaylight cycle enabled in &f{world}&#3DFF7A&l.'
+  time-rule-unavailable: '&#FF4D4D&lCould not resolve the daylight-cycle GameRule
+    on this server version.'
+  spawn-set: '&#3DFF7A&lWorld spawn for &f{world} &#3DFF7A&lset to &f{x}, {y}, {z}&#3DFF7A&l.'
+  spawn-set-same-world: '&#FF4D4D&lYou must be standing in &f{world} &#FF4D4D&lto
+    use this form of the command.'
+  spawn-coordinate-invalid: '&#FF4D4D&lCoordinates must be finite numbers. NaN and
+    Infinity are not accepted.'
+  spawn-location: '&#B15BFF&lSpawn for &f{world}&#B15BFF&l: &f{x}, {y}, {z} &8(yaw
+    {yaw}, pitch {pitch})'
+  preset-list-header: '&#B15BFF&lAvailable presets:'
+  preset-list-empty: '&#FF4D4D&lNo presets are configured in presets.yml.'
+  preset-entry: '&8 - &f{name} &7- &f{description}'
+  preset-not-found: '&#FF4D4D&lUnknown preset: &f{preset}&#FF4D4D&l.'
+  preset-applied: '&#3DFF7A&lPreset &f{preset} &#3DFF7A&lapplied to &f{world}&#3DFF7A&l.
+    Updated &f{count} &#3DFF7A&lGameRules.'
+  preset-invalid: '&#FF4D4D&lPreset &f{preset} &#FF4D4D&lis invalid. No changes were
+    applied. Check presets.yml and the console.'
+  preset-rollback-failed: '&#FF2D55&lCRITICAL&8 » &#FF4D4D&lPreset &f{preset} &#FF4D4D&lcould
+    not be applied and the previous settings could not be fully restored. Inspect
+    the world and console immediately.'
+  config-reloaded: '&#3DFF7A&lConfiguration and messages reloaded.'
+  reload-failed: '&#FF4D4D&lConfiguration and messages were reloaded, but worlds.yml
+    could not be reloaded safely. Current in-memory records were kept and registry
+    writes remain disabled.'
+  folia-limited: '&#FFB020&lVWorld is running on Folia. Read-only world lookup and
+    safe world settings are available; world lifecycle operations are disabled.'
+  void-warning: '&#FFB020&lThe starter platform is disabled, so this Void world has
+    no floor. Players will fall if they enter before you build one.'
+  void-platform-created: '&#3DFF7A&lA &f{size}x{size} {block} &#3DFF7A&lstarter platform
+    is ready at &f{location}&#3DFF7A&l.'
+  generic-error: '&#FF4D4D&lSomething went wrong. Check the console for details.'
+  teleport-world-not-loaded: '&#FFB020&lWorld &f{world} &#FFB020&lis not loaded. Run
+    &b/vworld world {world} load &#FFB020&lfirst.'
+  teleport-player-not-found: '&#FF4D4D&lPlayer &f{player} &#FF4D4D&lis not online.'
+  teleport-success: '&#3DFF7A&lTeleported to &f{world}&#3DFF7A&l.'
+  teleport-other-success: '&#3DFF7A&lTeleported &f{player} &#3DFF7A&lto &f{world}&#3DFF7A&l.'
+  teleport-received: '&#3DFF7A&lYou were teleported to &f{world}&#3DFF7A&l.'
+  teleport-failed: '&#FF4D4D&lCould not teleport to &f{world}&#FF4D4D&l; the destination
+    chunk could not be loaded.'
+  teleport-others-denied: '&#FF4D4D&lYou cannot teleport other players.'
+messages-version: 7

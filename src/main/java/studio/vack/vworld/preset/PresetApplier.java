@@ -91,6 +91,8 @@ public final class PresetApplier {
     /** Thrown after a partially applied preset has been rolled back. */
     public static final class ApplyException extends Exception {
 
+        private static final long serialVersionUID = 1L;
+
         private final boolean rollbackComplete;
         private final int appliedRules;
 

@@ -17,6 +17,14 @@ import java.util.concurrent.CompletableFuture;
  * cannot run them (for example Folia without the experimental bridge enabled).
  * Implementations added after 1.0.0 are default methods so existing consumers
  * keep compiling and linking.</p>
+ *
+ * <p>Lifecycle methods ({@code create*}, {@code loadWorld}, {@code unloadWorld},
+ * {@code importWorld}, {@code deleteWorld}, {@code teleportPlayer}) may be
+ * called from any thread. The synchronous snapshot and configuration methods
+ * ({@code getWorldInfo}, {@code getTrashEntries}, {@code setEndBlocked},
+ * {@code setNetherBlocked}, {@code reload}) read live server state and must be
+ * called from the server thread (Paper) or the appropriate region thread
+ * (Folia).</p>
  */
 public interface VWorldApi {
 
@@ -83,8 +91,9 @@ public interface VWorldApi {
     }
 
     /**
-     * Deletes a managed, unloaded world: its folder moves to the VWorld trash
-     * (restorable) and its registry entry is removed.
+     * Deletes a managed world exactly like the command: occupants are moved to
+     * the primary world, the world is unloaded (with retries), and its folder is
+     * moved to the VWorld trash (restorable); its registry entry is then removed.
      */
     default CompletableFuture<Boolean> deleteWorld(String worldName) {
         return CompletableFuture.failedFuture(unsupported());

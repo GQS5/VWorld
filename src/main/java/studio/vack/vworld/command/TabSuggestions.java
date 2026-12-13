@@ -31,6 +31,11 @@ public final class TabSuggestions {
         /** Trash entry ids that can be restored or purged. */
         List<String> trashEntryIds();
 
+        /** Online player names, for commands that accept a player argument. */
+        default List<String> onlinePlayerNames() {
+            return List.of();
+        }
+
         List<String> gameRuleKeys();
 
         List<String> presetNames();
@@ -120,6 +125,8 @@ public final class TabSuggestions {
                         ? filter(args[1], source.loadableManagedWorldNames()) : List.of();
                 case "unload" -> canManage && lifecycle
                         ? filter(args[1], source.loadedManagedWorldNames()) : List.of();
+                case "teleport", "tp" -> canManage
+                        ? filter(args[1], source.loadedWorldNames()) : List.of();
                 case "difficulty" -> canManage
                         ? filter(args[1], source.loadedWorldNames()) : List.of();
                 case "time" -> filter(args[1], canManage ? TIME_ACTIONS : TIME_READ_ACTIONS);
@@ -140,6 +147,8 @@ public final class TabSuggestions {
                 case "create", "import" -> canDanger && lifecycle ? filter(args[2], KINDS) : List.of();
                 case "delete" -> canDanger && lifecycle ? filter(args[2], CONFIRM) : List.of();
                 case "difficulty" -> canManage ? filter(args[2], DIFFICULTIES) : List.of();
+                case "teleport", "tp" -> canManage
+                        ? filter(args[2], source.onlinePlayerNames()) : List.of();
                 case "spawn" -> spawnWorlds(source, args, canManage);
                 case "time" -> timeWorlds(source, args, canManage);
                 case "gamerule", "rule" -> ruleWorlds(source, args, canManage);
@@ -253,6 +262,9 @@ public final class TabSuggestions {
         if (access.canManage() && lifecycle) {
             roots.add("load");
             roots.add("unload");
+        }
+        if (access.canManage()) {
+            roots.add("teleport");
         }
         if (access.canDanger() && lifecycle) {
             roots.add("delete");

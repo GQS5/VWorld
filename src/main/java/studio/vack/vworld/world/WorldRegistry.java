@@ -6,6 +6,7 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 import studio.vack.vworld.api.WorldKind;
+import studio.vack.vworld.util.BackupFiles;
 import studio.vack.vworld.util.WorldNameValidator;
 
 import java.io.IOException;
@@ -350,6 +351,9 @@ public final class WorldRegistry {
         Path backup = file.resolveSibling(file.getFileName() + ".corrupt-" + timestamp + "-" + System.nanoTime() + ".bak");
         try {
             Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
+            // A broken registry can produce one backup per restart; keep the
+            // newest copy for recovery and drop the older ones automatically.
+            BackupFiles.prune(file.getParent(), file.getFileName() + ".corrupt-", 1);
             return backup;
         } catch (IOException exception) {
             logger.severe("Failed to back up invalid worlds.yml: " + exception.getMessage());

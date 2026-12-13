@@ -1,4 +1,4 @@
-# VWorld 1.0.0
+# VWorld 1.1.0
 
 [![Build](https://github.com/GQS5/VWorld/actions/workflows/build.yml/badge.svg)](https://github.com/GQS5/VWorld/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%2B-brightgreen)](https://papermc.io)
@@ -24,7 +24,7 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 
 `plugin.yml` declares `api-version: '1.21.1'`, so Paper servers older than 1.21.1 reject the plugin instead of attempting to run an unsupported build.
 
-## Features in 1.0.0
+## Features in 1.1.0
 
 - Create an empty Void world using a built-in, dependency-free `ChunkGenerator`.
 - Create a normal Overworld.
@@ -34,6 +34,7 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 - Protect the primary world from unloading by default.
 - Refuse to unload a world while players are inside it.
 - List managed and loaded worlds.
+- Teleport yourself or another player to a loaded world's spawn with `/vworld teleport <world> [player]`; the async teleport is safe on both Paper and Folia.
 - Inspect world environment, kind, difficulty, and spawn.
 - Manage GameRules with typed Boolean/Integer validation.
 - Resolve GameRules by exact, case-insensitive legacy names or canonical registry keys; ambiguous and punctuation-mangled names are rejected.
@@ -49,9 +50,11 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 - Version the registry and presets schema, refusing to silently rewrite files written by a newer VWorld build.
 - Close the End and/or Nether to players with `/vworld portal`, without restarting and without touching world files.
 - Enforce granular permissions (`vworld.read`, `vworld.manage`, `vworld.danger`, `vworld.admin`, `vworld.portal.bypass`) for commands and tab completion.
-- Permission- and platform-aware tab completion at every argument depth, including the `rule` alias, dynamic GameRule pages typed by rule type, namespaced-key suffix matching, and a player's current coordinates for `spawn set`.
-- Opt-in experimental Folia world bridge (`settings.experimental-folia-bridge`; Folia 1.21.4ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“1.21.11 and 26.1.2ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“26.3 adapters) for create/load/unload/import/delete and restart auto-load through Folia-internal APIs; disabled by default and inert on Paper.
-- Expose a small public Bukkit ServicesManager API for VSM and other plugins.
+- Permission- and platform-aware tab completion at every argument depth, including the `rule` alias, dynamic GameRule pages typed by rule type, namespaced-key suffix matching, a player's current coordinates for `spawn set`, world names for `teleport`, and online players for `teleport <world> <player>`.
+- Messages: VWorld ships a branded theme — violet gradient prefix, green success/info, orange warning and red error text — and upgrades untouched defaults with a backup while leaving custom lines alone.
+- Opt-in experimental Folia world bridge (`settings.experimental-folia-bridge`; Folia 1.21.4-1.21.11 and 26.1.2-26.3 adapters) for create/load/unload/import/delete and restart auto-load through Folia-internal APIs; disabled by default and inert on Paper.
+- Expose a small public Bukkit ServicesManager API for VSM and other plugins, including a `teleportPlayer` call.
+- Ship a VWorld-branded message theme: violet gradient prefix, green success, orange warning and red error text, with every line overridable in `messages.yml`.
 
 ## Build
 
@@ -68,7 +71,7 @@ gradle clean test build
 Output:
 
 ```text
-build/libs/VWorld-1.0.0.jar
+build/libs/VWorld-1.1.0.jar
 ```
 
 Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
@@ -76,7 +79,7 @@ Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
 ## Installation
 
 1. Build VWorld.
-2. Put `VWorld-1.0.0.jar` into the server's `plugins/` folder.
+2. Put `VWorld-1.1.0.jar` into the server's `plugins/` folder.
 3. Start or restart the server.
 4. Use an operator account or grant `vworld.admin`.
 
@@ -87,7 +90,7 @@ VWorld creates:
 - `plugins/VWorld/presets.yml`
 - `plugins/VWorld/worlds.yml` (created when the first managed world is registered)
 
-`messages.yml` carries a `messages-version` stamp. When an older file is detected, VWorld copies it to `messages.yml.bak-<timestamp>`, replaces only values that still match the bundled legacy text, and adds any keys it is missing. Your own edited strings are never overwritten, so upgrades can introduce new keys without losing your wording. Help is a list rather than a single value, so missing command lines (for example `/vworld portal` or `/vworld trash restore`) are inserted before the closing separator instead of being left out. The version 5 upgrade also replaces the old world-deleted text that told operators to delete the trash folder manually. Delete the version line only if you intend to force a migration again. Missing keys also resolve from the bundled defaults at runtime, so a new message renders even before the file is saved.
+`messages.yml` carries a `messages-version` stamp. When an older file is detected, VWorld copies it to `messages.yml.bak-<timestamp>`, replaces only values that still match the bundled legacy text, and adds any keys it is missing. Your own edited strings are never overwritten, so upgrades can introduce new keys without losing your wording. Help is a list rather than a single value, so missing command lines (for example `/vworld portal` or `/vworld teleport`) are inserted before the closing separator instead of being left out. The version 5 upgrade replaced the old world-deleted text that told operators to delete the trash folder manually. The version 6 upgrade applies the VWorld theme (violet gradient prefix plus hex success/warning/error colours) to untouched defaults only, and adds the teleport messages; customised lines stay exactly as written. Delete the version line only if you intend to force a migration again. Missing keys also resolve from the bundled defaults at runtime, so a new message renders even before the file is saved.
 
 `worlds.yml` carries `registry-version: 1` and `presets.yml` carries `presets-version: 1`. A file that declares a newer version than this build supports is never rewritten: registry loading fails closed with a timestamped backup, and preset commands are disabled with a severe console message until the file is restored or VWorld is upgraded. Files without a stamp are treated as version 1 and upgraded on the next write.
 
@@ -102,6 +105,7 @@ VWorld creates:
 | `/vworld info <world>` | Show world information |
 | `/vworld load <world>` | Load a registered VWorld world |
 | `/vworld unload <world>` | Safely unload an empty, non-primary world |
+| `/vworld teleport <world> [player]` | Teleport yourself (or another player) to a loaded world's spawn |
 | `/vworld delete <world> confirm` | Move an unloaded managed world's folder to `plugins/VWorld/trash/` and unregister it |
 | `/vworld trash list` | List deleted worlds still in trash |
 | `/vworld trash restore <entry>` | Restore a trash entry and register it again (without loading it) |
@@ -129,7 +133,9 @@ Alias: `/vw`
 | `vworld.manage` | op | All read permissions plus `load`, `unload`, `difficulty`, time and spawn changes, GameRule changes, and `preset apply` |
 | `vworld.danger` | false | All manage permissions plus `create`, `import`, `delete`, `trash`, `portal`, and `reload` |
 | `vworld.portal.bypass` | false | Enter the End or Nether while that dimension is closed |
-| `vworld.admin` | op | Every VWorld permission (child of `danger` and `portal.bypass`) |
+| `vworld.teleport` | op | Teleport yourself to a loaded world's spawn |
+| `vworld.teleport.others` | op | Teleport other players to a loaded world's spawn |
+| `vworld.admin` | op | Every VWorld permission (child of `danger`, `portal.bypass` and `teleport`) |
 
 Help is public. Tab completion hides subcommands and actions the sender cannot run. Read-only senders still see the mixed read/write roots (`time`, `spawn`, `gamerule`/`rule`, `preset`) with only their read actions, and write arguments stay hidden at every depth (for example `time set`, `gamerule set`, and `preset apply` offer nothing without `vworld.manage`). On Folia the lifecycle roots are hidden, and an unsupported `presets.yml` hides the `preset` root and its arguments. GameRule list pages are generated from the live rule count, `gamerule set` values are typed by the selected rule, namespaced keys also match by suffix (`max` finds `minecraft:max_entity_cramming`), and a player completing `spawn set` coordinates is offered their current X/Y/Z.
 
@@ -266,6 +272,7 @@ API methods:
 - Lifecycle (asynchronous, command-identical semantics): `createWorld(String, WorldKind)`, `createVoidWorld(String)`, `createNormalWorld(String)`, `loadWorld(String)`, `unloadWorld(String)`, `importWorld(String, WorldKind)`, `deleteWorld(String)`
 - Portal gate: `isEndBlocked()`, `isNetherBlocked()`, `setEndBlocked(boolean)`, `setNetherBlocked(boolean)` (persisted to `config.yml` with the same comment-preserving writer as the command)
 - Trash: `getTrashEntries()`, `restoreTrashEntry(String)`, `purgeTrashEntry(String)`
+- Teleport: `teleportPlayer(Player, String)` (completes with `false` when the world is not loaded)
 - Maintenance: `reload()`
 
 All post-1.0.0 additions are default interface methods, so plugins compiled against the earlier API keep linking. World creation and lifecycle calls complete exceptionally on Folia when the experimental bridge is not enabled for the exact Folia build, matching command behavior.
@@ -290,4 +297,4 @@ All post-1.0.0 additions are default interface methods, so plugins compiled agai
 
 ## Release verification status
 
-This source project builds with the included Gradle wrapper and passes 97 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off (the default), Folia lifecycle commands and tab roots remain refused/hidden.
+This source project builds with the included Gradle wrapper and passes 100 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off (the default), Folia lifecycle commands and tab roots remain refused/hidden.

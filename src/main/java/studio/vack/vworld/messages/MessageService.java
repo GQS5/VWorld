@@ -6,6 +6,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import studio.vack.vworld.util.BackupFiles;
 import studio.vack.vworld.util.LegacyColors;
 
 import java.io.File;
@@ -44,6 +45,7 @@ public final class MessageService {
                     File backup = MessageMigrations.backup(file).toFile();
                     plugin.getLogger().info("Upgrading messages.yml to version " + targetVersion
                             + "; the previous file was copied to " + backup.getName() + ".");
+                    BackupFiles.prune(file.getParentFile().toPath(), "messages.yml.bak-", 1);
                 } catch (IOException exception) {
                     plugin.getLogger().warning("Could not back up messages.yml before upgrading it: "
                             + exception.getMessage());

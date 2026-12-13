@@ -46,6 +46,11 @@ class TabSuggestionsTest {
         }
 
         @Override
+        public List<String> onlinePlayerNames() {
+            return List.of("Alice", "Bob");
+        }
+
+        @Override
         public List<String> gameRuleKeys() {
             return List.of("keepInventory", "keep_inventory", "doDaylightCycle");
         }
@@ -164,6 +169,26 @@ class TabSuggestionsTest {
         assertEquals(List.of(), TabSuggestions.complete(SOURCE, new String[]{"time", "query", "lobby", "extra", "x"}));
         assertEquals(List.of(), TabSuggestions.complete(SOURCE, new String[]{"reload", ""}));
         assertEquals(List.of(), TabSuggestions.complete(SOURCE, new String[]{"list", ""}));
+    }
+
+    @Test
+    void completesTeleportWorldAndPlayerArguments() {
+        assertEquals(List.of("lobby", "testvoid"),
+                TabSuggestions.complete(SOURCE, new String[]{"teleport", ""}));
+        assertEquals(List.of("testvoid"),
+                TabSuggestions.complete(SOURCE, new String[]{"teleport", "test"}));
+        assertEquals(List.of("Alice"),
+                TabSuggestions.complete(SOURCE, new String[]{"teleport", "lobby", "Al"}));
+        assertEquals(List.of(),
+                TabSuggestions.complete(SOURCE, new String[]{"teleport", "lobby", "Alice", ""}));
+        assertEquals(List.of(),
+                TabSuggestions.complete(SOURCE, new String[]{"teleport", "lobby", ""},
+                        TabSuggestions.Access.READ_ONLY));
+        List<String> manageOnly = TabSuggestions.complete(SOURCE, new String[]{""},
+                new TabSuggestions.Access(true, false));
+        assertTrue(manageOnly.contains("teleport"));
+        assertTrue(!TabSuggestions.complete(SOURCE, new String[]{""},
+                TabSuggestions.Access.READ_ONLY).contains("teleport"));
     }
 
     @Test

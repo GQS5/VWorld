@@ -20,6 +20,7 @@ import studio.vack.vworld.command.sub.PresetCommand;
 import studio.vack.vworld.command.sub.PortalCommand;
 import studio.vack.vworld.command.sub.ReloadCommand;
 import studio.vack.vworld.command.sub.SpawnCommand;
+import studio.vack.vworld.command.sub.TeleportCommand;
 import studio.vack.vworld.command.sub.TimeCommand;
 import studio.vack.vworld.command.sub.TrashCommand;
 import studio.vack.vworld.command.sub.UnloadCommand;
@@ -54,6 +55,7 @@ public final class VWorldCommand implements CommandExecutor, TabCompleter {
                 new DifficultyCommand(plugin, worlds, messages),
                 new TimeCommand(plugin, worlds, messages),
                 new SpawnCommand(plugin, worlds, messages),
+                new TeleportCommand(plugin, worlds, messages),
                 new GameRuleCommand(plugin, worlds, messages),
                 new PresetCommand(plugin, worlds, messages),
                 new PortalCommand(plugin, worlds, messages),

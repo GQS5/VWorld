@@ -92,6 +92,16 @@ public final class WorldTabSource implements TabSuggestions.Source {
     }
 
     @Override
+    public List<String> onlinePlayerNames() {
+        List<String> names = new ArrayList<>();
+        for (org.bukkit.entity.Player player : org.bukkit.Bukkit.getOnlinePlayers()) {
+            names.add(player.getName());
+        }
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
+    @Override
     public List<String> gameRuleKeys() {
         return studio.vack.vworld.util.GameRuleResolver.all().stream()
                 .map(studio.vack.vworld.util.GameRuleResolver.RuleEntry::key)

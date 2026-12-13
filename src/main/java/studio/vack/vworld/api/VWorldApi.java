@@ -1,6 +1,7 @@
 package studio.vack.vworld.api;
 
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import studio.vack.vworld.world.TrashEntry;
 
 import java.util.List;
@@ -122,6 +123,14 @@ public interface VWorldApi {
     /** Permanently deletes one trash entry and its metadata. */
     default boolean purgeTrashEntry(String selector) {
         throw unsupported();
+    }
+
+    /**
+     * Teleports a player to the named loaded world's spawn.
+     * Completes with {@code false} when the world is not loaded.
+     */
+    default CompletableFuture<Boolean> teleportPlayer(Player player, String worldName) {
+        return CompletableFuture.failedFuture(unsupported());
     }
 
     /** Reloads configuration, messages, presets and the world registry. */

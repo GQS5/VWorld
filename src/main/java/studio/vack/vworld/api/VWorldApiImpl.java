@@ -2,6 +2,7 @@ package studio.vack.vworld.api;
 
 import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import studio.vack.vworld.VWorldPlugin;
 import studio.vack.vworld.command.sub.PortalCommand;
 import studio.vack.vworld.portal.PortalGate;
@@ -185,6 +186,15 @@ public final class VWorldApiImpl implements VWorldApi {
     public boolean purgeTrashEntry(String selector) {
         worldManager.purgeTrashEntry(selector);
         return true;
+    }
+
+    @Override
+    public CompletableFuture<Boolean> teleportPlayer(Player player, String worldName) {
+        World world = worldManager.getLoadedWorld(worldName);
+        if (player == null || world == null) {
+            return CompletableFuture.completedFuture(false);
+        }
+        return player.teleportAsync(world.getSpawnLocation());
     }
 
     @Override

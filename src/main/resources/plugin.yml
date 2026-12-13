@@ -1,5 +1,5 @@
 ﻿name: VWorld
-version: '1.0.0'
+version: '1.1.0'
 main: studio.vack.vworld.VWorldPlugin
 description: Lightweight world management by VackStudio.
 author: VackStudio
@@ -20,6 +20,16 @@ permissions:
     children:
       vworld.danger: true
       vworld.portal.bypass: true
+      vworld.teleport: true
+      vworld.teleport.others: true
+
+  vworld.teleport:
+    description: Teleport yourself to a loaded world's spawn.
+    default: op
+
+  vworld.teleport.others:
+    description: Teleport other players to a loaded world's spawn.
+    default: op
 
   vworld.portal.bypass:
     description: Enter closed End and Nether portals.

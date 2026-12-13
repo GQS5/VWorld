@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 - teleport and VWorld message theme
+
+- Added `/vworld teleport <world> [player]` (alias `/vworld tp`): teleports to a loaded world's spawn through `Player#teleportAsync`, so the destination chunk loads asynchronously and the command is safe on Paper and Folia. Teleporting yourself needs `vworld.teleport`; passing another player needs `vworld.teleport.others`. Tab completion offers loaded worlds and online player names.
+- Added `teleportPlayer(Player, String)` to the public API as a default method (completes with `false` when the world is not loaded), so existing API consumers keep linking.
+- Restyled `messages.yml` (version 6) with a VWorld-owned theme: violet gradient prefix plus hex severity colours (green success/info, orange warning, red error). The upgrade replaces only values that still match the 1.0.0 bundled text, keeps customised lines, writes a timestamped backup, restores one newest backup only, and adds the teleport messages and help line.
+- Corrupt `worlds.yml` backups are now pruned automatically to the newest copy; combined with the messages-backup pruning, the plugin folder no longer fills up with timestamped files.
+- Suite expanded to 100 tests, including theme rendering, the selective v6 restyle, and teleport tab completion.
+
 ## 1.0.0 - experimental Folia bridge and empty-registry fix
 
 - Added an opt-in experimental Folia bridge (`settings.experimental-folia-bridge`, default `false`) for Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3 (two reflective adapters, one per architecture family). Each rebuilds worlds through that line's internal startup path on the global region thread and unloads by saving per-region, closing the chunk source and entity manager, and removing the level from both registries. Custom environments are refused, and every other Folia version stays on the safe refusal path.

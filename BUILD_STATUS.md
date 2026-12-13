@@ -1,11 +1,11 @@
-# VWorld 1.0.0 - Build and verification status
+# VWorld 1.1.0 - Build and verification status
 
 ## Current status
 
 Built, unit-tested, and live-tested. The source in this package compiles without manual edits and produces:
 
 ```text
-build/libs/VWorld-1.0.0.jar
+build/libs/VWorld-1.1.0.jar
 ```
 
 ## Verification performed
@@ -13,7 +13,8 @@ build/libs/VWorld-1.0.0.jar
 ### Unit tests
 
 - `./gradlew clean test build` (Gradle 8.14.3, JDK 21) completed successfully.
-- 97 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
+- 100 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
+- 1.1.0 adds `/vworld teleport <world> [player]` (self and others, Paper/Folia-safe async teleport), the `teleportPlayer` API default method, the VWorld v6 message theme with selective restyle, and automatic pruning of old corrupt-registry backups (newest kept).
 
 Suite coverage highlights:
 
@@ -21,12 +22,12 @@ Suite coverage highlights:
 | --- | --- |
 | Registry parsing, atomic writes, external change detection, schema versions | `WorldRegistryTest` (14) |
 | Legacy/hex colour translation | `LegacyColorsTest` (5) |
-| `messages.yml` version 1 to 5 migrations and help-list additions | `MessageMigrationsTest` (11) |
-| Message rendering and placeholder handling | `MessageServiceTest` (4) |
+| `messages.yml` version 1 to 6 migrations, selective restyle, and help-list additions | `MessageMigrationsTest` (12) |
+| Message rendering and placeholder handling | `MessageServiceTest` (5) |
 | Bundled defaults resolve newly added keys | `MessageDefaultsTest` (1) |
 | Preset schema gate | `PresetSchemaTest` (4) |
 | Preset apply + applied-only reverse rollback | `PresetApplierTest` (4) |
-| Permission-aware tab completion matrix | `TabSuggestionsTest` (12) |
+| Permission-aware tab completion matrix | `TabSuggestionsTest` (13) |
 | Portal entry/exit rules, gateway handling, bypass | `PortalGateTest` (6) |
 | Comment-preserving `config.yml` edits | `ConfigEditorTest` (8) |
 | Trash metadata, legacy entries, selector resolution, path safety | `TrashStoreTest` (7) |
@@ -74,6 +75,8 @@ Exercised on Folia: detection warning, lifecycle commands (`create`, `load`, `un
 - **Experimental Folia bridge:** with `settings.experimental-folia-bridge: true` on Folia 26.1.2, a Void world and a Normal world were created as real `minecraft:<name>` dimensions, listed/info as loaded, unloaded (chunk system halted and saved), loaded again, deleted to trash, restored, and purged. A bridge-created world left loaded across a restart was auto-loaded after the overworld, then unloaded/deleted/purged cleanly. With the setting off, lifecycle roots stayed hidden in tab completion and create/load were refused without creating a folder. Tab completion with the bridge enabled showed the lifecycle roots again. The same cycle (Void create/load/unload/delete/trash/restore/purge, Normal create/load/unload/delete/purge, restart auto-load, and disabled refusal with hidden tab roots) was repeated live on Folia 1.21.11 build 14 through the separate 1.21.11 adapter.
 - **Empty registry:** unregistering the only managed world persisted `registry-version: 1` with `worlds: {}`, and that stamped empty registry (including the older stamp-only shape) loads as empty on the next start instead of failing closed. Unstamped empty/partial files are still rejected and backed up.
 - **Public API:** a probe plugin consuming only the ServicesManager registration exercised info/flags, portal close/open (verified against `/vworld portal status`), unload/load, delete, trash list/restore/purge, and reload on Paper, plus Folia/bridge/lifecycle flags on Folia 26.1.2. Legacy implementations that only implement the original methods keep working through the new default methods.
+- **1.1.0 message theme:** upgrading a live v5 `messages.yml` on Paper 1.21.1 logged the version 6 upgrade, copied the previous file to a timestamped backup, pruned the five older backups down to one, restyled every untouched default (violet gradient prefix, hex success/warning/error colours), added the teleport lines, and left a customised `no-permission` value intact. `/vworld help` at runtime printed the new theme and the teleport line; no `Missing message` or linkage errors appeared.
+- **1.1.0 teleport wiring:** `/vworld teleport` from the console returned `player-only`, `/vworld teleport <unknown>` returned the not-found path with the themed error, and `teleport <world> <player>` requires `vworld.teleport.others`. A full movement test requires a connected player and is repeated on demand.
 
 ## Production hardening included
 
@@ -94,7 +97,7 @@ Exercised on Folia: detection warning, lifecycle commands (`create`, `load`, `un
 
 ## Remaining limitations
 
-- World create/load/unload and managed-world auto-load remain disabled on Folia by default: Folia still exposes no safe runtime world-lifecycle API. The opt-in Folia 1.21.4Ã¢â‚¬â€œ1.21.11 and 26.1.2Ã¢â‚¬â€œ26.3 bridges use internal APIs and must be revalidated after every Folia update; they refuse `CUSTOM` environments and other Folia versions. Trash list/restore/purge are filesystem-only and do not load a restored world there without a bridge.
+- World create/load/unload and managed-world auto-load remain disabled on Folia by default: Folia still exposes no safe runtime world-lifecycle API. The opt-in Folia 1.21.4-1.21.11 and 26.1.2-26.3 bridges use internal APIs and must be revalidated after every Folia update; they refuse `CUSTOM` environments and other Folia versions. Trash list/restore/purge are filesystem-only and do not load a restored world there without a bridge.
 - Legacy trash entries without readable metadata restore their folder only; their kind/environment are not guessed, so they must be loaded by another loader and imported manually.
 - Registry writes stay synchronous. This is deliberate: a world-create rollback must know that persistence failed before it reports success.
 - Minecraft 26.x is exercised against Paper's current alpha/stable builds; the 26.x storage layout is handled, but future layout changes would need another certification run.

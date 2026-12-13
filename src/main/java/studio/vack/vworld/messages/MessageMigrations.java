@@ -4,6 +4,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -22,7 +25,10 @@ public final class MessageMigrations {
 
     public static final String VERSION_KEY = "messages-version";
     /** Bumped whenever the bundled messages change in a way existing files must adopt. */
-    public static final int CURRENT_VERSION = 5;
+    public static final int CURRENT_VERSION = 6;
+
+    /** Previous bundled defaults, used to restyle untouched messages only. */
+    private static final String PREVIOUS_BUNDLE = "/messages-v5.yml";
 
     private static final String LEGACY_WORLD_DELETED =
             "&aWorld &b{world} &awas removed from VWorld and its folder was moved to &fplugins/VWorld/trash/{trash}&a. Delete that folder when you are sure.";
@@ -40,6 +46,12 @@ public final class MessageMigrations {
      */
     public static boolean migrate(YamlConfiguration messages, YamlConfiguration bundled, int targetVersion) {
         boolean changed = false;
+
+        // Version 6 is the VWorld theme. Only values that are still the
+        // previous bundled text are replaced, so operator wording survives.
+        if (messages.getInt(VERSION_KEY, 0) < 6 && targetVersion >= 6) {
+            changed |= restyleUntouchedDefaults(messages, bundled);
+        }
 
         String newHeader = bundled.getString("messages.worlds-header");
         if (newHeader != null && isLegacyWorldsHeader(messages.getString("messages.worlds-header"))) {
@@ -71,6 +83,46 @@ public final class MessageMigrations {
             changed = true;
         }
         return changed;
+    }
+
+    /**
+     * Replaces every message whose current value is still identical to the
+     * previous bundled text ({@code messages-v5.yml}) with the restyled default.
+     * Customised values are left exactly as the operator wrote them.
+     */
+    static boolean restyleUntouchedDefaults(YamlConfiguration messages, YamlConfiguration bundled) {
+        YamlConfiguration previous = loadPreviousBundle();
+        if (previous == null) {
+            return false;
+        }
+        boolean changed = false;
+        for (String path : bundled.getKeys(true)) {
+            if (VERSION_KEY.equals(path) || bundled.isConfigurationSection(path)) {
+                continue;
+            }
+            if (!previous.isSet(path)) {
+                continue;
+            }
+            Object current = messages.get(path);
+            if (current == null || !current.equals(previous.get(path))) {
+                continue;
+            }
+            messages.set(path, bundled.get(path));
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static YamlConfiguration loadPreviousBundle() {
+        try (InputStream stream = MessageMigrations.class.getResourceAsStream(PREVIOUS_BUNDLE)) {
+            if (stream == null) {
+                return null;
+            }
+            return YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8));
+        } catch (IOException failure) {
+            return null;
+        }
     }
 
     /**

@@ -3,8 +3,13 @@ package studio.vack.vworld.messages;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MessageMigrationsTest {
@@ -186,5 +191,34 @@ class MessageMigrationsTest {
         assertTrue(MessageMigrations.migrate(user, bundled(), 3));
 
         assertEquals("&cMy own folder message.", user.getString("messages.world-exists-folder"));
+    }
+
+    private static YamlConfiguration resource(String path) throws Exception {
+        try (InputStream stream = MessageMigrationsTest.class.getResourceAsStream(path)) {
+            assertNotNull(stream, path);
+            return YamlConfiguration.loadConfiguration(
+                    new InputStreamReader(stream, StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void restylesUntouchedDefaultsAtVersionSix() throws Exception {
+        YamlConfiguration bundled = resource("/messages.yml");
+        YamlConfiguration user = resource("/messages-v5.yml");
+        user.set("messages.no-permission", "&cCustom permission text.");
+
+        assertTrue(MessageMigrations.migrate(user, bundled, 6));
+
+        assertEquals(6, user.getInt(MessageMigrations.VERSION_KEY));
+        assertEquals(bundled.getString("prefix"), user.getString("prefix"),
+                "the untouched default prefix adopts the VWorld theme");
+        assertTrue(user.getString("prefix").contains("&#"), "the theme uses hex colours");
+        assertEquals(bundled.getString("messages.world-created"),
+                user.getString("messages.world-created"));
+        assertEquals("&cCustom permission text.", user.getString("messages.no-permission"),
+                "custom wording must survive the restyle");
+        assertTrue(user.getStringList("messages.help").stream()
+                        .anyMatch(line -> line.contains("/vworld teleport")),
+                "the restyled help lists the teleport command");
     }
 }

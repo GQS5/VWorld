@@ -7,11 +7,14 @@ import org.bukkit.generator.WorldInfo;
 import org.bukkit.HeightMap;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Random;
 
 /**
  * Thread-safe, dependency-free empty world generator.
  * All vanilla terrain stages are disabled and the biome is consistently plains.
+ * A configurable starter platform is drawn around the world origin so a new
+ * Void world is safe to spawn in.
  */
 public final class VoidWorldGenerator extends ChunkGenerator {
 
@@ -26,6 +29,17 @@ public final class VoidWorldGenerator extends ChunkGenerator {
             return List.of(Biome.PLAINS);
         }
     };
+
+    private final VoidPlatform platform;
+
+    /** A completely empty world, without a starter platform. */
+    public VoidWorldGenerator() {
+        this(VoidPlatform.disabled());
+    }
+
+    public VoidWorldGenerator(VoidPlatform platform) {
+        this.platform = Objects.requireNonNull(platform, "platform");
+    }
 
     @Override
     public BiomeProvider getDefaultBiomeProvider(WorldInfo worldInfo) {
@@ -74,12 +88,12 @@ public final class VoidWorldGenerator extends ChunkGenerator {
 
     @Override
     public void generateSurface(WorldInfo worldInfo, Random random, int chunkX, int chunkZ, ChunkData chunkData) {
-        // Intentionally empty.
+        platform.draw(chunkData, chunkX, chunkZ);
     }
 
     @Override
     public void generateBedrock(WorldInfo worldInfo, Random random, int chunkX, int chunkZ, ChunkData chunkData) {
-        // Intentionally empty.
+        // Intentionally empty; the starter platform is the only floor.
     }
 
     @Override

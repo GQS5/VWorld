@@ -10,7 +10,7 @@ import studio.vack.vworld.world.WorldOperationException;
 import java.util.Map;
 import java.util.logging.Level;
 
-/** {@code /vworld load <world>} */
+/** {@code /vworld world <world> load} */
 public final class LoadCommand extends BaseCommand {
 
     public LoadCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -30,7 +30,7 @@ public final class LoadCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length != 2) {
-            usage(sender, "/vworld load <world>");
+            usage(sender, "/vworld world <world> load");
             return;
         }
         if (worlds.isFolia() && !worlds.isFoliaBridgeSupported()) {

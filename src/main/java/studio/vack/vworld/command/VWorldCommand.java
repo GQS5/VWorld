@@ -16,14 +16,15 @@ import studio.vack.vworld.command.sub.ImportCommand;
 import studio.vack.vworld.command.sub.InfoCommand;
 import studio.vack.vworld.command.sub.ListCommand;
 import studio.vack.vworld.command.sub.LoadCommand;
-import studio.vack.vworld.command.sub.PresetCommand;
 import studio.vack.vworld.command.sub.PortalCommand;
+import studio.vack.vworld.command.sub.PresetCommand;
 import studio.vack.vworld.command.sub.ReloadCommand;
 import studio.vack.vworld.command.sub.SpawnCommand;
 import studio.vack.vworld.command.sub.TeleportCommand;
 import studio.vack.vworld.command.sub.TimeCommand;
 import studio.vack.vworld.command.sub.TrashCommand;
 import studio.vack.vworld.command.sub.UnloadCommand;
+import studio.vack.vworld.command.sub.WorldCommand;
 import studio.vack.vworld.messages.MessageService;
 import studio.vack.vworld.world.WorldManager;
 
@@ -32,7 +33,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Thin dispatcher for {@code /vworld}; each subcommand lives in its own class. */
+/**
+ * Thin dispatcher for {@code /vworld}.
+ *
+ * <p>Top-level commands stay short: {@code help}, {@code list}, {@code create},
+ * {@code import}, {@code world}, {@code trash}, {@code portal} and
+ * {@code reload}. Everything that acts on one world lives under
+ * {@code /vworld world <world> <action>}, so the first completion after
+ * {@code world} is always the list of world names.</p>
+ */
 public final class VWorldCommand implements CommandExecutor, TabCompleter {
 
     private final MessageService messages;
@@ -44,23 +53,31 @@ public final class VWorldCommand implements CommandExecutor, TabCompleter {
         this.messages = messages;
         this.help = new HelpCommand(plugin, worlds, messages);
         this.tabSource = new WorldTabSource(plugin, worlds);
+
+        Map<String, SubCommand> worldActions = new LinkedHashMap<>();
+        worldActions.put("info", new InfoCommand(plugin, worlds, messages));
+        worldActions.put("load", new LoadCommand(plugin, worlds, messages));
+        worldActions.put("unload", new UnloadCommand(plugin, worlds, messages));
+        worldActions.put("teleport", new TeleportCommand(plugin, worlds, messages));
+        worldActions.put("difficulty", new DifficultyCommand(plugin, worlds, messages));
+        worldActions.put("time", new TimeCommand(plugin, worlds, messages));
+        worldActions.put("gamerule", new GameRuleCommand(plugin, worlds, messages));
+        worldActions.put("spawn", new SpawnCommand(plugin, worlds, messages));
+        worldActions.put("preset", new PresetCommand(plugin, worlds, messages));
+        worldActions.put("delete", new DeleteCommand(plugin, worlds, messages));
+
         register(help,
                 new CreateCommand(plugin, worlds, messages),
                 new ListCommand(plugin, worlds, messages),
-                new InfoCommand(plugin, worlds, messages),
                 new ImportCommand(plugin, worlds, messages),
-                new LoadCommand(plugin, worlds, messages),
-                new UnloadCommand(plugin, worlds, messages),
-                new DeleteCommand(plugin, worlds, messages),
-                new DifficultyCommand(plugin, worlds, messages),
-                new TimeCommand(plugin, worlds, messages),
-                new SpawnCommand(plugin, worlds, messages),
-                new TeleportCommand(plugin, worlds, messages),
-                new GameRuleCommand(plugin, worlds, messages),
-                new PresetCommand(plugin, worlds, messages),
-                new PortalCommand(plugin, worlds, messages),
+                new WorldCommand(plugin, worlds, messages, worldActions),
                 new TrashCommand(plugin, worlds, messages),
+                new PortalCommand(plugin, worlds, messages),
                 new ReloadCommand(plugin, worlds, messages));
+        // The previous flat layout (for example /vworld time set <world> day)
+        // keeps working for existing scripts. These entries are hidden: they are
+        // not listed in help or offered by tab completion.
+        register(worldActions.values().toArray(SubCommand[]::new));
     }
 
     private void register(SubCommand... commands) {
@@ -104,20 +121,22 @@ public final class VWorldCommand implements CommandExecutor, TabCompleter {
                 return List.of();
             }
         }
-        // A player's own coordinates are the useful suggestion for spawn set.
-        // Console senders still get the generic example from TabSuggestions.
-        if (sender instanceof Player player && args.length >= 4 && args.length <= 6
-                && args[0].equalsIgnoreCase("spawn") && args[1].equalsIgnoreCase("set")
-                && sender.hasPermission("vworld.manage")) {
+        // A player's own coordinates are the useful suggestion for spawn set:
+        // /vworld world <world> spawn set x y z
+        if (sender instanceof Player player && args.length >= 5 && args.length <= 7
+                && args[0].equalsIgnoreCase("world") && args[2].equalsIgnoreCase("spawn")
+                && args[3].equalsIgnoreCase("set") && sender.hasPermission("vworld.manage")) {
             Location location = player.getLocation();
             if (location != null) {
-                int axis = args.length - 4;
+                int axis = args.length - 5;
                 int value = axis == 0 ? location.getBlockX() : axis == 1 ? location.getBlockY() : location.getBlockZ();
                 return TabSuggestions.filter(args[args.length - 1], List.of(String.valueOf(value)));
             }
         }
         TabSuggestions.Access access = new TabSuggestions.Access(
-                sender.hasPermission("vworld.manage"), sender.hasPermission("vworld.danger"));
+                sender.hasPermission("vworld.manage"),
+                sender.hasPermission("vworld.danger"),
+                sender.hasPermission("vworld.teleport"));
         return TabSuggestions.complete(tabSource, args, access);
     }
 

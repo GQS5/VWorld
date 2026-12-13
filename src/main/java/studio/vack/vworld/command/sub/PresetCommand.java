@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Level;
 
-/** {@code /vworld preset <list|apply> [world] [preset]} */
+/** {@code /vworld world <world> preset <list|apply> [preset]} */
 public final class PresetCommand extends BaseCommand {
 
     public PresetCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -33,7 +33,7 @@ public final class PresetCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            usage(sender, "/vworld preset <list|apply> [world] [preset]");
+            usage(sender, "/vworld world <world> preset <list|apply> [preset]");
             return;
         }
         String action = args[1].toLowerCase(Locale.ROOT);
@@ -52,7 +52,7 @@ public final class PresetCommand extends BaseCommand {
             scheduleWorld(sender, args[2], world -> applyPreset(sender, world, args[3]));
             return;
         }
-        usage(sender, "/vworld preset <list|apply> [world] [preset]");
+        usage(sender, "/vworld world <world> preset <list|apply> [preset]");
     }
 
     private void listPresets(CommandSender sender) {

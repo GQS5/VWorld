@@ -193,6 +193,42 @@ class MessageMigrationsTest {
         assertEquals("&cMy own folder message.", user.getString("messages.world-exists-folder"));
     }
 
+    @Test
+    void adoptsTheVersionSevenWording() throws Exception {
+        YamlConfiguration bundled = resource("/messages.yml");
+        YamlConfiguration user = resource("/messages-v6.yml");
+        user.set("messages.no-permission", "&cCustom permission text.");
+
+        assertTrue(MessageMigrations.migrate(user, bundled, 7));
+
+        assertEquals(7, user.getInt(MessageMigrations.VERSION_KEY));
+        assertEquals(bundled.getStringList("messages.help"), user.getStringList("messages.help"),
+                "the old command tree is replaced by the grouped layout");
+        assertTrue(user.getStringList("messages.help").stream()
+                .noneMatch(line -> line.contains("/vworld info <world>")));
+        assertEquals(bundled.getString("messages.trash-entry"), user.getString("messages.trash-entry"),
+                "the compact numbered trash list replaces the old line");
+        assertEquals(bundled.getString("messages.world-deleted"), user.getString("messages.world-deleted"),
+                "delete no longer asks for a manual unload");
+        assertEquals("&cCustom permission text.", user.getString("messages.no-permission"),
+                "custom wording survives the upgrade");
+    }
+
+    @Test
+    void keepsCustomisedMessagesAtVersionSeven() throws Exception {
+        YamlConfiguration bundled = resource("/messages.yml");
+        YamlConfiguration user = resource("/messages-v6.yml");
+        user.set("messages.trash-entry", "&7My own trash line");
+        user.set("messages.help", java.util.List.of("&dMy own help"));
+
+        MessageMigrations.migrate(user, bundled, 7);
+
+        assertEquals("&7My own trash line", user.getString("messages.trash-entry"));
+        // The help block always adopts the bundled tree: it documents commands
+        // that no longer exist. MessageService backs the file up first.
+        assertEquals(bundled.getStringList("messages.help"), user.getStringList("messages.help"));
+    }
+
     private static YamlConfiguration resource(String path) throws Exception {
         try (InputStream stream = MessageMigrationsTest.class.getResourceAsStream(path)) {
             assertNotNull(stream, path);
@@ -218,7 +254,7 @@ class MessageMigrationsTest {
         assertEquals("&cCustom permission text.", user.getString("messages.no-permission"),
                 "custom wording must survive the restyle");
         assertTrue(user.getStringList("messages.help").stream()
-                        .anyMatch(line -> line.contains("/vworld teleport")),
-                "the restyled help lists the teleport command");
+                        .anyMatch(line -> line.contains("/vworld world <world>")),
+                "the help now points at the grouped /vworld world layout");
     }
 }

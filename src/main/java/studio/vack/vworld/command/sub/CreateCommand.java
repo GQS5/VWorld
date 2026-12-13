@@ -8,6 +8,7 @@ import studio.vack.vworld.messages.MessageService;
 import studio.vack.vworld.util.WorldNameValidator;
 import studio.vack.vworld.world.WorldManager;
 import studio.vack.vworld.world.WorldOperationException;
+import studio.vack.vworld.world.VoidPlatform;
 
 import java.util.Map;
 import java.util.logging.Level;
@@ -57,7 +58,16 @@ public final class CreateCommand extends BaseCommand {
             if (error == null) {
                 send(sender, "world-created", Map.of("world", world.getName(), "type", kind.name()));
                 if (kind == WorldKind.VOID) {
-                    send(sender, "void-warning");
+                    VoidPlatform platform = VoidPlatform.from(plugin.getConfig());
+                    if (platform.enabled()) {
+                        int size = platform.radius() * 2 + 1;
+                        send(sender, "void-platform-created", Map.of(
+                                "size", size,
+                                "block", platform.material().name(),
+                                "location", "0, " + platform.y() + ", 0"));
+                    } else {
+                        send(sender, "void-warning");
+                    }
                 }
                 return;
             }

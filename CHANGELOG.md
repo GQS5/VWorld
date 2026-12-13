@@ -1,12 +1,23 @@
 # Changelog
 
+## 1.2.0 - starter platform and grouped commands
+
+- Added a **3×3 bedrock starter platform** at `0, 59, 0` to every Void world, with the spawn point at `0, 60, 0`. It is drawn by the Void generator while a chunk generates and re-ensured when a Void world loads, but only where the slice is still entirely air, so existing builds are never overwritten. Block, radius and Y are configurable under `settings.void-platform`; `enabled: false` restores the old behaviour (empty world, spawn at `settings.void-spawn-y`).
+- Old `config.yml` files receive the `settings.void-platform` block automatically without losing comments.
+- Regrouped the command tree: every per-world action now lives under `/vworld world <world> <action>` (`info`, `load`, `unload`, `teleport`, `difficulty`, `time`, `gamerule`, `spawn`, `preset`, `delete`). `/vworld world <world>` alone shows the world, and read actions default to a query (`time` → `query`, `gamerule` → `list`, `preset` → `list`, `spawn` → get). The 1.1.0 flat commands remain registered as hidden aliases so existing scripts keep working; help and tab completion only show the new tree.
+- Tab completion now walks the tree: world names for every world command, actions for the selected world, then nested arguments (time actions, GameRule names and typed values, preset names, teleport targets, trash list numbers). The hidden flat aliases (`/vworld info <world>`, `/vworld time set <world> day`, and so on) still complete the same arguments as their grouped form: world names after `info`/`load`/`unload`/`delete`/`teleport`/`difficulty`, sub-actions after `time`/`gamerule`/`spawn`, and world names after those sub-actions.
+- Delete became a single, explicit command, `/vworld world <world> delete`, with no `confirm` step: occupants are moved to the primary world, the world is unloaded with retries, and the folder is moved to the trash. Restore from the trash and purge remain available.
+- `/vworld trash list` is now a compact numbered list (`Trash (2)` then ` - 1. spawn`), and the shown number works as the restore/purge selector alongside the entry id, world name and unique prefix.
+- `messages.yml` goes to version 7: the help block always adopts the grouped tree (the previous file is backed up first, and only the newest backup is kept), while other messages are restyled only when they still match the version-6 default. Added the platform note and rewrote the delete message.
+- Internal: `VoidPlatform` value type shared by the generator, the world manager and both Folia bridges; comment-preserving `ConfigMigrations`.
+
 ## 1.1.0 - teleport and VWorld message theme
 
 - Added `/vworld teleport <world> [player]` (alias `/vworld tp`): teleports to a loaded world's spawn through `Player#teleportAsync`, so the destination chunk loads asynchronously and the command is safe on Paper and Folia. Teleporting yourself needs `vworld.teleport`; passing another player needs `vworld.teleport.others`. Tab completion offers loaded worlds and online player names.
 - Added `teleportPlayer(Player, String)` to the public API as a default method (completes with `false` when the world is not loaded), so existing API consumers keep linking.
 - Restyled `messages.yml` (version 6) with a VWorld-owned theme: violet gradient prefix plus hex severity colours (green success/info, orange warning, red error). The upgrade replaces only values that still match the 1.0.0 bundled text, keeps customised lines, writes a timestamped backup, restores one newest backup only, and adds the teleport messages and help line.
 - Corrupt `worlds.yml` backups are now pruned automatically to the newest copy; combined with the messages-backup pruning, the plugin folder no longer fills up with timestamped files.
-- Suite expanded to 100 tests, including theme rendering, the selective v6 restyle, and teleport tab completion.
+- Suite expanded to 113 tests, including theme rendering, the selective v6 restyle, teleport tab completion, the void-platform config migration, and the grouped command tree.
 
 ## 1.0.0 - experimental Folia bridge and empty-registry fix
 

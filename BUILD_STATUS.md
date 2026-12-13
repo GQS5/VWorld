@@ -1,11 +1,11 @@
-# VWorld 1.1.0 - Build and verification status
+# VWorld 1.2.0 - Build and verification status
 
 ## Current status
 
 Built, unit-tested, and live-tested. The source in this package compiles without manual edits and produces:
 
 ```text
-build/libs/VWorld-1.1.0.jar
+build/libs/VWorld-1.2.0.jar
 ```
 
 ## Verification performed
@@ -13,8 +13,8 @@ build/libs/VWorld-1.1.0.jar
 ### Unit tests
 
 - `./gradlew clean test build` (Gradle 8.14.3, JDK 21) completed successfully.
-- 100 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
-- 1.1.0 adds `/vworld teleport <world> [player]` (self and others, Paper/Folia-safe async teleport), the `teleportPlayer` API default method, the VWorld v6 message theme with selective restyle, and automatic pruning of old corrupt-registry backups (newest kept).
+- 113 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
+- 1.2.0 adds the configurable 3×3 starter platform on Void worlds, the grouped `/vworld world <world> <action>` command tree with tab completion at every depth (including the hidden flat aliases), the explicit no-confirm delete with automatic evacuation, and the compact numbered trash list.
 
 Suite coverage highlights:
 
@@ -22,14 +22,16 @@ Suite coverage highlights:
 | --- | --- |
 | Registry parsing, atomic writes, external change detection, schema versions | `WorldRegistryTest` (14) |
 | Legacy/hex colour translation | `LegacyColorsTest` (5) |
-| `messages.yml` version 1 to 6 migrations, selective restyle, and help-list additions | `MessageMigrationsTest` (12) |
+| `messages.yml` version 1 to 7 migrations, selective restyle, and help replacement | `MessageMigrationsTest` (14) |
 | Message rendering and placeholder handling | `MessageServiceTest` (5) |
 | Bundled defaults resolve newly added keys | `MessageDefaultsTest` (1) |
 | Preset schema gate | `PresetSchemaTest` (4) |
 | Preset apply + applied-only reverse rollback | `PresetApplierTest` (4) |
-| Permission-aware tab completion matrix | `TabSuggestionsTest` (13) |
+| Permission-aware tab completion matrix | `TabSuggestionsTest` (17) |
 | Portal entry/exit rules, gateway handling, bypass | `PortalGateTest` (6) |
 | Comment-preserving `config.yml` edits | `ConfigEditorTest` (8) |
+| Comment-preserving `void-platform` config upgrade | `ConfigMigrationsTest` (4) |
+| `world <world> <action>` argument rewriting | `WorldCommandTest` (3) |
 | Trash metadata, legacy entries, selector resolution, path safety | `TrashStoreTest` (7) |
 | Folia bridge fail-closed detection and dimension names | `FoliaWorldBridgeTest` (3) |
 | Folia 1.21.11 bridge fail-closed detection | `Folia12111WorldBridgeTest` (2) |

@@ -10,7 +10,7 @@ import studio.vack.vworld.world.WorldManager;
 import java.util.Locale;
 import java.util.Map;
 
-/** {@code /vworld difficulty <world> <peaceful|easy|normal|hard>} */
+/** {@code /vworld world <world> difficulty <peaceful|easy|normal|hard>} */
 public final class DifficultyCommand extends BaseCommand {
 
     public DifficultyCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -30,7 +30,7 @@ public final class DifficultyCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length != 3) {
-            usage(sender, "/vworld difficulty <world> <peaceful|easy|normal|hard>");
+            usage(sender, "/vworld world <world> difficulty <peaceful|easy|normal|hard>");
             return;
         }
         Difficulty difficulty;

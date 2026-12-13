@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.logging.Level;
 
 /**
- * {@code /vworld teleport <world> [player]}
+ * {@code /vworld world <world> teleport [player]}
  *
  * <p>Teleports to the world's spawn point. The destination chunk is loaded by
  * {@link Player#teleportAsync(Location)}, which is safe on both Paper and Folia;
@@ -44,7 +44,7 @@ public final class TeleportCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length < 2 || args.length > 3) {
-            usage(sender, "/vworld teleport <world> [player]");
+            usage(sender, "/vworld world <world> teleport [player]");
             return;
         }
         String worldName = args[1];

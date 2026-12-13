@@ -87,8 +87,23 @@ public final class WorldTabSource implements TabSuggestions.Source {
     }
 
     @Override
-    public List<String> trashEntryIds() {
-        return worlds.getTrashEntryIds();
+    public List<String> trashSelectors() {
+        List<String> selectors = new ArrayList<>();
+        TreeSet<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        try {
+            List<studio.vack.vworld.world.TrashEntry> entries = worlds.listTrashEntries();
+            for (int index = 0; index < entries.size(); index++) {
+                selectors.add(String.valueOf(index + 1));
+                if (entries.get(index).worldName() != null) {
+                    names.add(entries.get(index).worldName());
+                }
+            }
+        } catch (java.io.IOException exception) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING,
+                    "Could not list the VWorld trash directory for completion.", exception);
+        }
+        selectors.addAll(names);
+        return selectors;
     }
 
     @Override

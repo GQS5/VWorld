@@ -1,4 +1,4 @@
-# VWorld 1.1.0
+# VWorld 1.2.0
 
 [![Build](https://github.com/GQS5/VWorld/actions/workflows/build.yml/badge.svg)](https://github.com/GQS5/VWorld/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%2B-brightgreen)](https://papermc.io)
@@ -24,9 +24,11 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 
 `plugin.yml` declares `api-version: '1.21.1'`, so Paper servers older than 1.21.1 reject the plugin instead of attempting to run an unsupported build.
 
-## Features in 1.1.0
+## Features in 1.2.0
 
-- Create an empty Void world using a built-in, dependency-free `ChunkGenerator`.
+- Create an empty Void world using a built-in, dependency-free `ChunkGenerator`, now with a configurable **3×3 bedrock starter platform** at `0, 59, 0` so a new world is never a fall into the void.
+- Keep the platform correct on reload and on existing Void worlds: it is drawn while a chunk generates and filled into a loaded world only when that slice is still completely air, so builds are never overwritten.
+- One tidy command tree: every per-world action lives under `/vworld world <world> <action>`; the old flat commands still work as hidden aliases for scripts.
 - Create a normal Overworld.
 - Persist managed-world metadata in `plugins/VWorld/worlds.yml`.
 - Automatically reload managed worlds on Paper startup.
@@ -34,7 +36,7 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 - Protect the primary world from unloading by default.
 - Refuse to unload a world while players are inside it.
 - List managed and loaded worlds.
-- Teleport yourself or another player to a loaded world's spawn with `/vworld teleport <world> [player]`; the async teleport is safe on both Paper and Folia.
+- Teleport yourself or another player to a loaded world's spawn with `/vworld world <world> teleport [player]`; the async teleport is safe on both Paper and Folia.
 - Inspect world environment, kind, difficulty, and spawn.
 - Manage GameRules with typed Boolean/Integer validation.
 - Resolve GameRules by exact, case-insensitive legacy names or canonical registry keys; ambiguous and punctuation-mangled names are rejected.
@@ -46,7 +48,8 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 - Set, add, and query world time; lock or unlock the daylight cycle per world using the version-aware GameRule resolver.
 - Adopt an already loaded world into VWorld without moving or rewriting it (`import`).
 - Delete a managed, unloaded world by moving its folder to `plugins/VWorld/trash/` first, so the operation is undoable.
-- List, restore, and permanently purge trash entries with `/vworld trash`; restore re-registers the world from stored metadata without loading it.
+- List, restore, and permanently purge trash entries with `/vworld trash`; the list is a short numbered list and the number works as the selector. Restore re-registers the world from stored metadata without loading it.
+- Delete a world with `/vworld world <world> delete` and no confirmation step: occupants are moved to the primary world, the world is unloaded, and its folder goes to the trash.
 - Version the registry and presets schema, refusing to silently rewrite files written by a newer VWorld build.
 - Close the End and/or Nether to players with `/vworld portal`, without restarting and without touching world files.
 - Enforce granular permissions (`vworld.read`, `vworld.manage`, `vworld.danger`, `vworld.admin`, `vworld.portal.bypass`) for commands and tab completion.
@@ -71,7 +74,7 @@ gradle clean test build
 Output:
 
 ```text
-build/libs/VWorld-1.1.0.jar
+build/libs/VWorld-1.2.0.jar
 ```
 
 Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
@@ -79,7 +82,7 @@ Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
 ## Installation
 
 1. Build VWorld.
-2. Put `VWorld-1.1.0.jar` into the server's `plugins/` folder.
+2. Put `VWorld-1.2.0.jar` into the server's `plugins/` folder.
 3. Start or restart the server.
 4. Use an operator account or grant `vworld.admin`.
 
@@ -90,40 +93,47 @@ VWorld creates:
 - `plugins/VWorld/presets.yml`
 - `plugins/VWorld/worlds.yml` (created when the first managed world is registered)
 
-`messages.yml` carries a `messages-version` stamp. When an older file is detected, VWorld copies it to `messages.yml.bak-<timestamp>`, replaces only values that still match the bundled legacy text, and adds any keys it is missing. Your own edited strings are never overwritten, so upgrades can introduce new keys without losing your wording. Help is a list rather than a single value, so missing command lines (for example `/vworld portal` or `/vworld teleport`) are inserted before the closing separator instead of being left out. The version 5 upgrade replaced the old world-deleted text that told operators to delete the trash folder manually. The version 6 upgrade applies the VWorld theme (violet gradient prefix plus hex success/warning/error colours) to untouched defaults only, and adds the teleport messages; customised lines stay exactly as written. Delete the version line only if you intend to force a migration again. Missing keys also resolve from the bundled defaults at runtime, so a new message renders even before the file is saved.
+`messages.yml` carries a `messages-version` stamp. When an older file is detected, VWorld copies it to `messages.yml.bak-<timestamp>`, replaces only values that still match the bundled legacy text, and adds any keys it is missing. Your own edited strings are never overwritten, so upgrades can introduce new keys without losing your wording. Help is a list rather than a single value, so missing command lines are inserted before the closing separator instead of being left out. The version 5 upgrade replaced the old world-deleted text that told operators to delete the trash folder manually. The version 6 upgrade applies the VWorld theme (violet gradient prefix plus hex success/warning/error colours) to untouched defaults only. Version 7 adopts the regrouped command tree: the help block is always replaced because the old one documents commands that no longer exist, while other messages are restyled only when they still match the version-6 default (the compact numbered trash list and the direct delete wording). Only the newest `messages.yml.bak-*` is kept. Delete the version line only if you intend to force a migration again. Missing keys also resolve from the bundled defaults at runtime, so a new message renders even before the file is saved.
 
 `worlds.yml` carries `registry-version: 1` and `presets.yml` carries `presets-version: 1`. A file that declares a newer version than this build supports is never rewritten: registry loading fails closed with a timestamped backup, and preset commands are disabled with a severe console message until the file is restored or VWorld is upgraded. Files without a stamp are treated as version 1 and upgraded on the next write.
 
 ## Commands
 
+Per-world settings live under one root. `/vworld world <world>` with no action
+shows that world, and every action is tab-completed in place.
+
 | Command | Description |
 |---|---|
 | `/vworld help` | Show help |
+| `/vworld list` | List loaded and VWorld-managed worlds |
 | `/vworld create <name> <void\|normal>` | Create a Void or normal Overworld |
 | `/vworld import <world> <void\|normal>` | Adopt an already loaded world; the type is stored for future loads |
-| `/vworld list` | List loaded and VWorld-managed worlds |
-| `/vworld info <world>` | Show world information |
-| `/vworld load <world>` | Load a registered VWorld world |
-| `/vworld unload <world>` | Safely unload an empty, non-primary world |
-| `/vworld teleport <world> [player]` | Teleport yourself (or another player) to a loaded world's spawn |
-| `/vworld delete <world> confirm` | Move an unloaded managed world's folder to `plugins/VWorld/trash/` and unregister it |
-| `/vworld trash list` | List deleted worlds still in trash |
+| `/vworld world <world>` | Show that world's information |
+| `/vworld world <world> info` | The same information, with an explicit action |
+| `/vworld world <world> load` | Load a registered VWorld world |
+| `/vworld world <world> unload` | Safely unload an empty, non-primary world |
+| `/vworld world <world> teleport [player]` | Teleport yourself (or another player) to a loaded world's spawn |
+| `/vworld world <world> difficulty <peaceful\|easy\|normal\|hard>` | Change difficulty |
+| `/vworld world <world> time <set\|add\|query\|lock\|unlock> [value]` | Read or change world time |
+| `/vworld world <world> gamerule <list\|get\|set\|reset> [rule] [value]` | Read or change GameRules |
+| `/vworld world <world> spawn` | Show world spawn |
+| `/vworld world <world> spawn set [x y z]` | Set spawn at coordinates, or at your position inside that world |
+| `/vworld world <world> preset <list\|apply> [preset]` | List presets, or validate and apply one |
+| `/vworld world <world> delete` | Move occupants out, unload, then move the folder to the trash |
+| `/vworld trash list` | List deleted worlds still in trash as a short numbered list |
 | `/vworld trash restore <entry>` | Restore a trash entry and register it again (without loading it) |
 | `/vworld trash purge <entry> confirm` | Permanently delete one trash entry and its metadata |
-| `/vworld difficulty <world> <peaceful\|easy\|normal\|hard>` | Change difficulty |
-| `/vworld spawn set <world>` | Set spawn at your current position (you must be in that world) |
-| `/vworld spawn set <world> <x> <y> <z>` | Set spawn at coordinates |
-| `/vworld spawn get <world>` | Show world spawn |
-| `/vworld gamerule list <world> [page]` | List GameRules |
-| `/vworld gamerule get <world> <rule>` | Read a GameRule |
-| `/vworld gamerule set <world> <rule> <value>` | Set a GameRule |
-| `/vworld gamerule reset <world> <rule>` | Restore the platform default for a GameRule |
-| `/vworld preset list` | List configured presets |
-| `/vworld preset apply <world> <preset>` | Validate and apply a preset |
 | `/vworld portal <end\|nether\|both\|status> [open\|close]` | Close or reopen portal travel immediately |
 | `/vworld reload` | Reload configuration, messages, and world registry |
 
-Alias: `/vw`
+Aliases: `/vw`. The 1.1.0 flat commands (`/vworld info`, `/vworld load`,
+`/vworld time`, `/vworld gamerule`, and so on) stay registered and keep
+working for scripts, but help only shows the grouped tree. For the flat
+aliases, tab completion still offers the same arguments as their grouped
+form: world names for `info <world>`, `load <world>`, `unload <world>`,
+`delete <world>`, `teleport <world> <player>` and `difficulty <world>`;
+sub-actions for `time`/`gamerule`/`spawn`; and the world names after those
+sub-actions.
 
 ## Permissions
 
@@ -137,30 +147,41 @@ Alias: `/vw`
 | `vworld.teleport.others` | op | Teleport other players to a loaded world's spawn |
 | `vworld.admin` | op | Every VWorld permission (child of `danger`, `portal.bypass` and `teleport`) |
 
-Help is public. Tab completion hides subcommands and actions the sender cannot run. Read-only senders still see the mixed read/write roots (`time`, `spawn`, `gamerule`/`rule`, `preset`) with only their read actions, and write arguments stay hidden at every depth (for example `time set`, `gamerule set`, and `preset apply` offer nothing without `vworld.manage`). On Folia the lifecycle roots are hidden, and an unsupported `presets.yml` hides the `preset` root and its arguments. GameRule list pages are generated from the live rule count, `gamerule set` values are typed by the selected rule, namespaced keys also match by suffix (`max` finds `minecraft:max_entity_cramming`), and a player completing `spawn set` coordinates is offered their current X/Y/Z.
+Help is public. Tab completion hides subcommands and actions the sender cannot run. The first argument of `world` completes world names for every action, the second completes that world's actions, and deeper arguments follow the action (`time` offers `set add query lock unlock`, `gamerule` offers rule names and typed values, `preset` offers configured presets, `trash restore`/`purge` offer list numbers plus ids). Read-only senders still see the mixed read/write roots (`world`, `trash`) with only their read actions, and write arguments stay hidden at every depth (for example `time set`, `gamerule set`, and `preset apply` offer nothing without `vworld.manage`). On Folia the lifecycle actions are hidden, and an unsupported `presets.yml` hides `preset` and its arguments. GameRule list pages are generated from the live rule count, namespaced keys also match by suffix (`max` finds `minecraft:max_entity_cramming`), and a player completing `spawn set` coordinates is offered their current X/Y/Z.
 
 ## Create a Void Spawn world
 
 ```text
 /vworld create spawn void
-/vworld gamerule list spawn
-/vworld preset apply spawn spawn
+/vworld world spawn gamerule list
+/vworld world spawn preset apply spawn
 ```
 
 ### World time controls
 
 ```text
-/vworld time set spawn day
-/vworld time set spawn 6000
-/vworld time add spawn 1200
-/vworld time query spawn
-/vworld time lock spawn
-/vworld time unlock spawn
+/vworld world spawn time set day
+/vworld world spawn time set 6000
+/vworld world spawn time add 1200
+/vworld world spawn time query
+/vworld world spawn time lock
+/vworld world spawn time unlock
 ```
 
 Named time presets are `day` (1000), `noon` (6000), `sunset` (12000), `night` (13000), and `midnight` (18000). Numeric values must be between 0 and 23999. `lock` disables the daylight-cycle GameRule for that world; `unlock` enables it again. The setting is stored by Minecraft as part of the world's data.
 
-A Void world has **no platform**. VWorld places the world's spawn at the configured Y coordinate (`settings.void-spawn-y`, default `80`) but does not create blocks. Paste or build the spawn platform before allowing players to use the world.
+A Void world is empty apart from a **starter platform**: a 3×3 bedrock square at `0, 59, 0`, with the spawn point on top at `0, 60, 0`. New worlds get it during chunk generation, and loading a Void world re-fills it only when that slice is still entirely air, so buildings are never replaced (an existing world that already has blocks there keeps them). Both the block, the radius, and the Y level are configurable:
+
+```yaml
+settings:
+  void-platform:
+    enabled: true
+    block: BEDROCK
+    radius: 1      # 1 = 3x3, 0 = single block, 2 = 5x5
+    y: 59
+```
+
+Set `enabled: false` to keep Void worlds completely empty; the spawn is then placed at `settings.void-spawn-y` (default `80`) and no blocks are created.
 
 ## GameRule presets
 
@@ -202,16 +223,32 @@ The state is persisted to `config.yml` before the command reports success; if th
 
 ## Trash and restore
 
-Deleting a world does not erase it immediately. VWorld moves the folder to `plugins/VWorld/trash/<name>-<timestamp>-<nano>/` and writes a sibling metadata file (`<entry-id>.vworld-trash.yml`) recording the world name, kind, environment, auto-load flag, creation time, deletion time, and original container-relative folder.
+Deleting a world does not erase it immediately. `/vworld world <world> delete`
+takes care of the whole sequence: any players inside are moved to the primary
+world, the world is unloaded (with retries), and the folder is moved to
+`plugins/VWorld/trash/<name>-<timestamp>-<nano>/` with a sibling metadata file
+(`<entry-id>.vworld-trash.yml`) recording the world name, kind, environment,
+auto-load flag, creation time, deletion time, and original container-relative
+folder. There is no `confirm` step; the world stays recoverable in the trash.
 
 ```text
+/vworld world <world> delete
 /vworld trash list
 /vworld trash restore <entry>
 /vworld trash purge <entry> confirm
 ```
 
-- `<entry>` may be the full entry id shown by `list`, an exact world name, or a unique entry-id prefix. Ambiguous selectors are rejected; use the full id.
-- **Restore** moves the folder back to its recorded original location on both storage layouts, re-registers the world with its stored metadata, removes the trash metadata, and leaves the world unloaded. Use `/vworld load <world>` afterwards on Paper.
+`/vworld trash list` is deliberately short — a count plus one numbered line per
+entry, newest first:
+
+```text
+Trash (2)
+ - 1. platformtest
+ - 2. oldspawn
+```
+
+- `<entry>` may be the **list number** (`1`), the full entry id, an exact world name, or a unique entry-id prefix. Ambiguous selectors are rejected; use the full id.
+- **Restore** moves the folder back to its recorded original location on both storage layouts, re-registers the world with its stored metadata, removes the trash metadata, and leaves the world unloaded. Use `/vworld world <world> load` afterwards on Paper. A restored Void world gets its starter platform back if the area is still empty.
 - Restore refuses a loaded world, an already registered world, an existing target folder, and an invalid recorded path. If registration fails after the folder was moved back, VWorld moves it to trash again.
 - **Purge** requires `confirm` and permanently removes only the verified trash entry and its metadata. It cannot target a live world folder.
 - Entries created before trash metadata existed are listed with `UNKNOWN` type/environment. Restoring one moves the folder back but does not guess a registration; load it with your world loader, then run `/vworld import <world> <void|normal>`.
@@ -232,9 +269,9 @@ Folia uses a region-threaded model and currently does not provide a safe compati
 
 The portal gate is fully supported on Folia. It only cancels a player teleport on that player's region thread and reads a configuration value; it never loads, unloads, or edits a world, so it carries none of the lifecycle risk described above.
 
-Trash list/restore/purge are likewise supported on Folia because they only move an unloaded folder between validated roots, update the registry, and never load a world. A restored world stays unloaded on Folia until a supported lifecycle API exists ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â or until the experimental bridge below is enabled and it is loaded.
+Trash list/restore/purge are likewise supported on Folia because they only move an unloaded folder between validated roots, update the registry, and never load a world. A restored world stays unloaded on Folia until a supported lifecycle API exists - or until the experimental bridge below is enabled and it is loaded.
 
-#### Experimental Folia bridge (opt-in; 1.21.4Ã¢â‚¬â€œ1.21.11 and 26.1.2Ã¢â‚¬â€œ26.3)
+#### Experimental Folia bridge (opt-in; 1.21.4-1.21.11 and 26.1.2-26.3)
 
 ```yaml
 settings:
@@ -283,7 +320,7 @@ All post-1.0.0 additions are default interface methods, so plugins compiled agai
 - Existing world folders and existing managed registrations are never overwritten by `create`.
 - The primary world cannot be unloaded by default.
 - A world cannot be unloaded while players are inside it.
-- `delete` requires `confirm`, refuses loaded worlds and the primary world, moves the folder into `plugins/VWorld/trash/` (same-volume move), writes restore metadata beside it, and restores it if registry persistence or metadata writing fails.
+- `delete` has no confirmation step but is not immediate data loss: occupants are moved to the primary world first, the world is unloaded with retries, and only then is the folder moved into `plugins/VWorld/trash/` (same-volume move) with restore metadata written beside it. It refuses the primary world and the world that owns the trash folder, and restores the folder if registry persistence or metadata writing fails.
 - `trash restore` refuses loaded/already-registered worlds and existing or invalid targets, rolls the folder back to trash if re-registration fails, and never loads the restored world.
 - `trash purge` requires `confirm` and only deletes a verified direct child of the trash root plus its metadata file.
 - Tab completion enforces the same read/manage/danger gates at every argument depth and hides Folia-unsupported lifecycle roots and unsupported-preset roots instead of offering commands that can only fail.
@@ -297,4 +334,6 @@ All post-1.0.0 additions are default interface methods, so plugins compiled agai
 
 ## Release verification status
 
-This source project builds with the included Gradle wrapper and passes 100 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off (the default), Folia lifecycle commands and tab roots remain refused/hidden.
+This source project builds with the included Gradle wrapper and passes 113 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off (the default), Folia lifecycle commands and tab roots remain refused/hidden.
+
+The 1.2.0 changes were verified live on Paper 1.21.1: the grouped command tree and all per-world actions (`difficulty`, `time`, `gamerule`, `spawn`, `preset`, `teleport`, `delete`), the 3×3 bedrock platform on new, restored and previously created Void worlds, a configurable platform block/radius/Y, evacuation of an occupied world on delete, trash restore by list number, purge, and world-name/action/nested tab completion at every depth. The same code was exercised through the public API and through console and player senders.

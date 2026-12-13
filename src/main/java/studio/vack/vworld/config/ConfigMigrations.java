@@ -1,0 +1,85 @@
+package studio.vack.vworld.config;
+
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.regex.Pattern;
+
+/**
+ * Comment-preserving upgrades for {@code config.yml}.
+ *
+ * <p>{@code YamlConfiguration#save} rewrites the whole file and drops the
+ * annotated defaults, so new settings are inserted as plain text instead. Only
+ * missing keys are added; an operator's existing values are never touched.</p>
+ */
+public final class ConfigMigrations {
+
+    private static final Pattern SETTINGS = Pattern.compile("^settings\\s*:\\s*(#.*)?$");
+    private static final Pattern PLATFORM = Pattern.compile("^\\s*void-platform\\s*:.*$");
+
+    private ConfigMigrations() {
+    }
+
+    /** Adds {@code settings.void-platform} to an older config.yml when it is absent. */
+    public static void ensureVoidPlatform(JavaPlugin plugin) {
+        Path path = new File(plugin.getDataFolder(), "config.yml").toPath();
+        try {
+            String raw = Files.readString(path, StandardCharsets.UTF_8);
+            String updated = apply(raw);
+            if (!updated.equals(raw)) {
+                Files.writeString(path, updated, StandardCharsets.UTF_8);
+                plugin.getLogger().info("config.yml gained the settings.void-platform defaults.");
+            }
+        } catch (IOException failure) {
+            plugin.getLogger().log(Level.WARNING,
+                    "Could not update config.yml with the Void platform defaults.", failure);
+        }
+    }
+
+    /** Pure part of the migration, exposed for tests. */
+    public static String apply(String raw) {
+        String[] lines = raw.split("\r?\n", -1);
+        for (String line : lines) {
+            if (PLATFORM.matcher(line).matches()) {
+                return raw;
+            }
+        }
+        String newline = raw.contains("\r\n") ? "\r\n" : "\n";
+        boolean trailingNewline = raw.endsWith("\n");
+        List<String> updated = new ArrayList<>(List.of(lines));
+        if (trailingNewline && !updated.isEmpty() && updated.get(updated.size() - 1).isEmpty()) {
+            updated.remove(updated.size() - 1);
+        }
+        int insertAt = -1;
+        for (int index = 0; index < updated.size(); index++) {
+            if (SETTINGS.matcher(updated.get(index)).matches()) {
+                insertAt = index + 1;
+                break;
+            }
+        }
+        if (insertAt < 0) {
+            updated.add("settings:");
+            insertAt = updated.size();
+        }
+        List<String> block = List.of(
+                "  # Starter platform placed at 0,<y>,0 in every Void world so players",
+                "  # never fall into the void. radius 1 means 3x3 (radius 3 is 7x7, max 7).",
+                "  # Existing Void worlds get it when they load, but only when that area",
+                "  # is still empty. Set enabled: false for a completely empty world.",
+                "  void-platform:",
+                "    enabled: true",
+                "    block: BEDROCK",
+                "    y: 59",
+                "    radius: 1");
+        updated.addAll(insertAt, block);
+        String joined = String.join(newline, updated);
+        return trailingNewline ? joined + newline : joined;
+    }
+}

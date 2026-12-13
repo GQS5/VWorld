@@ -85,10 +85,10 @@ public final class WorldManager {
     }
 
     private World createOnFolia(String name, WorldKind kind, World.Environment environment,
-                                boolean generateStructures, boolean mustCreate) {
+                                boolean generateStructures, boolean mustCreate, VoidPlatform platform) {
         return FoliaWorldBridge.isSupported()
-                ? FoliaWorldBridge.createOrLoad(name, kind, environment, generateStructures, mustCreate)
-                : Folia12111WorldBridge.createOrLoad(name, kind, environment, generateStructures, mustCreate);
+                ? FoliaWorldBridge.createOrLoad(name, kind, environment, generateStructures, mustCreate, platform)
+                : Folia12111WorldBridge.createOrLoad(name, kind, environment, generateStructures, mustCreate, platform);
     }
 
     private boolean unloadOnFolia(World world, boolean save) {
@@ -404,16 +404,6 @@ public final class WorldManager {
         return trashStore.listEntries();
     }
 
-    /** Entry ids for tab completion; an unreadable trash simply offers nothing. */
-    public List<String> getTrashEntryIds() {
-        try {
-            return trashStore.listEntries().stream().map(TrashEntry::id).toList();
-        } catch (IOException exception) {
-            plugin.getLogger().log(Level.WARNING, "Could not list the VWorld trash directory.", exception);
-            return List.of();
-        }
-    }
-
     /**
      * Restores a trashed world folder to its original location. When readable
      * metadata is present the world is registered again with its original kind,
@@ -575,14 +565,16 @@ public final class WorldManager {
         }
 
         World world;
+        VoidPlatform platform = kind == WorldKind.VOID
+                ? VoidPlatform.from(plugin.getConfig()) : VoidPlatform.disabled();
         if (isFoliaBridgeSupported()) {
-            world = createOnFolia(name, kind, World.Environment.NORMAL, kind == WorldKind.NORMAL, true);
+            world = createOnFolia(name, kind, World.Environment.NORMAL, kind == WorldKind.NORMAL, true, platform);
         } else {
             WorldCreator creator = new WorldCreator(name)
                     .environment(World.Environment.NORMAL)
                     .generateStructures(kind == WorldKind.NORMAL);
             if (kind == WorldKind.VOID) {
-                creator.generator(new VoidWorldGenerator());
+                creator.generator(new VoidWorldGenerator(platform));
             }
             world = creator.createWorld();
         }
@@ -596,8 +588,11 @@ public final class WorldManager {
 
         try {
             if (kind == WorldKind.VOID) {
-                int spawnY = Math.max(world.getMinHeight() + 1,
-                        Math.min(plugin.getConfig().getInt("settings.void-spawn-y", 80), world.getMaxHeight() - 2));
+                int spawnY = platform.enabled()
+                        ? platform.spawnY()
+                        : plugin.getConfig().getInt("settings.void-spawn-y", 80);
+                spawnY = Math.max(world.getMinHeight() + 1,
+                        Math.min(spawnY, world.getMaxHeight() - 2));
                 if (!world.setSpawnLocation(0, spawnY, 0, 0.0f)) {
                     throw new IllegalStateException("The server rejected the initial Void world spawn location.");
                 }
@@ -636,6 +631,7 @@ public final class WorldManager {
         }
 
         loadedWorldNames.add(world.getName());
+        platform.ensure(plugin, world);
         return world;
     }
 
@@ -653,15 +649,17 @@ public final class WorldManager {
         }
 
         World world;
+        VoidPlatform platform = record.kind() == WorldKind.VOID
+                ? VoidPlatform.from(plugin.getConfig()) : VoidPlatform.disabled();
         if (isFoliaBridgeSupported()) {
             world = createOnFolia(record.name(), record.kind(), record.environment(),
-                    record.kind() == WorldKind.NORMAL, false);
+                    record.kind() == WorldKind.NORMAL, false, platform);
         } else {
             WorldCreator creator = new WorldCreator(record.name())
                     .environment(record.environment())
                     .generateStructures(record.kind() == WorldKind.NORMAL);
             if (record.kind() == WorldKind.VOID) {
-                creator.generator(new VoidWorldGenerator());
+                creator.generator(new VoidWorldGenerator(platform));
             }
             world = creator.createWorld();
         }
@@ -669,6 +667,7 @@ public final class WorldManager {
             throw new IllegalStateException("The server returned no World after loading.");
         }
         loadedWorldNames.add(world.getName());
+        platform.ensure(plugin, world);
         return world;
     }
 

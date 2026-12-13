@@ -13,7 +13,7 @@ import studio.vack.vworld.world.WorldManager;
 import java.util.Locale;
 import java.util.Map;
 
-/** {@code /vworld time <set|add|query|lock|unlock> <world> [value]} */
+/** {@code /vworld world <world> time <set|add|query|lock|unlock> [value]} */
 public final class TimeCommand extends BaseCommand {
 
     public TimeCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -28,7 +28,7 @@ public final class TimeCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length < 3) {
-            usage(sender, "/vworld time <set|add|query|lock|unlock> <world> [value]");
+            usage(sender, "/vworld world <world> time <set|add|query|lock|unlock> [value]");
             return;
         }
         String action = args[1].toLowerCase(Locale.ROOT);
@@ -39,7 +39,7 @@ public final class TimeCommand extends BaseCommand {
         switch (action) {
             case "query" -> {
                 if (args.length != 3) {
-                    usage(sender, "/vworld time query <world>");
+                    usage(sender, "/vworld world <world> time query");
                     return;
                 }
                 scheduleWorld(sender, worldName, world -> send(sender, "time-query", Map.of(
@@ -47,7 +47,7 @@ public final class TimeCommand extends BaseCommand {
             }
             case "set" -> {
                 if (args.length != 4) {
-                    usage(sender, "/vworld time set <world> <day|noon|sunset|night|midnight|ticks>");
+                    usage(sender, "/vworld world <world> time set <day|noon|sunset|night|midnight|ticks>");
                     return;
                 }
                 final long ticks;
@@ -64,7 +64,7 @@ public final class TimeCommand extends BaseCommand {
             }
             case "add" -> {
                 if (args.length != 4) {
-                    usage(sender, "/vworld time add <world> <ticks>");
+                    usage(sender, "/vworld world <world> time add <ticks>");
                     return;
                 }
                 final long delta;
@@ -88,7 +88,7 @@ public final class TimeCommand extends BaseCommand {
             }
             case "lock", "unlock" -> {
                 if (args.length != 3) {
-                    usage(sender, "/vworld time <lock|unlock> <world>");
+                    usage(sender, "/vworld world <world> time <lock|unlock>");
                     return;
                 }
                 boolean locked = action.equals("lock");
@@ -100,7 +100,7 @@ public final class TimeCommand extends BaseCommand {
                     send(sender, locked ? "time-locked" : "time-unlocked", Map.of("world", world.getName()));
                 });
             }
-            default -> usage(sender, "/vworld time <set|add|query|lock|unlock> <world> [value]");
+            default -> usage(sender, "/vworld world <world> time <set|add|query|lock|unlock> [value]");
         }
     }
 

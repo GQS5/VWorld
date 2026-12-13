@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** {@code /vworld gamerule <list|get|set|reset> <world> [rule] [value]} */
+/** {@code /vworld world <world> gamerule <list|get|set|reset> [rule] [value]} */
 public final class GameRuleCommand extends BaseCommand {
 
     public static final int RULES_PER_PAGE = 12;
@@ -36,7 +36,7 @@ public final class GameRuleCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length < 3) {
-            usage(sender, "/vworld gamerule <list|get|set|reset> <world> [rule] [value]");
+            usage(sender, "/vworld world <world> gamerule <list|get|set|reset> [rule] [value]");
             return;
         }
         String action = args[1].toLowerCase(Locale.ROOT);
@@ -51,7 +51,7 @@ public final class GameRuleCommand extends BaseCommand {
                 try {
                     page = Math.max(1, Integer.parseInt(args[3]));
                 } catch (NumberFormatException exception) {
-                    usage(sender, "/vworld gamerule list <world> [page]");
+                    usage(sender, "/vworld world <world> gamerule list [page]");
                     return;
                 }
             }
@@ -71,7 +71,7 @@ public final class GameRuleCommand extends BaseCommand {
             scheduleWorld(sender, worldName, world -> resetGameRule(sender, world, args[3]));
             return;
         }
-        usage(sender, "/vworld gamerule <list|get|set|reset> <world> [rule] [value]");
+        usage(sender, "/vworld world <world> gamerule <list|get|set|reset> [rule] [value]");
     }
 
     private void listGameRules(CommandSender sender, World world, int requestedPage) {

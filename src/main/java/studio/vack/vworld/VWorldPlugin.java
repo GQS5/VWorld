@@ -11,6 +11,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import studio.vack.vworld.api.VWorldApi;
 import studio.vack.vworld.api.VWorldApiImpl;
 import studio.vack.vworld.command.VWorldCommand;
+import studio.vack.vworld.config.ConfigMigrations;
 import studio.vack.vworld.messages.MessageService;
 import studio.vack.vworld.portal.PortalGate;
 import studio.vack.vworld.preset.PresetSchema;
@@ -34,6 +35,7 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        ConfigMigrations.ensureVoidPlatform(this);
         saveResourceIfMissing("messages.yml");
         saveResourceIfMissing("presets.yml");
         presetsFile = new File(getDataFolder(), "presets.yml");

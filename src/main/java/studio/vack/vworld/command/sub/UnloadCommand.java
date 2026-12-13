@@ -10,7 +10,7 @@ import studio.vack.vworld.world.WorldOperationException;
 import java.util.Map;
 import java.util.logging.Level;
 
-/** {@code /vworld unload <world>} */
+/** {@code /vworld world <world> unload} */
 public final class UnloadCommand extends BaseCommand {
 
     public UnloadCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -30,7 +30,7 @@ public final class UnloadCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length != 2) {
-            usage(sender, "/vworld unload <world>");
+            usage(sender, "/vworld world <world> unload");
             return;
         }
         if (worlds.isFolia() && !worlds.isFoliaBridgeSupported()) {

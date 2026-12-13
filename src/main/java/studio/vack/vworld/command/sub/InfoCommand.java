@@ -12,7 +12,7 @@ import studio.vack.vworld.world.WorldRecord;
 import java.util.HashMap;
 import java.util.Map;
 
-/** {@code /vworld info <world>} */
+/** {@code /vworld world <world> info} */
 public final class InfoCommand extends BaseCommand {
 
     public InfoCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -27,7 +27,7 @@ public final class InfoCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length != 2) {
-            usage(sender, "/vworld info <world>");
+            usage(sender, "/vworld world <world> info");
             return;
         }
         String name = args[1];

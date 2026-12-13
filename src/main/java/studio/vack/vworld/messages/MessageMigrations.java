@@ -25,10 +25,12 @@ public final class MessageMigrations {
 
     public static final String VERSION_KEY = "messages-version";
     /** Bumped whenever the bundled messages change in a way existing files must adopt. */
-    public static final int CURRENT_VERSION = 6;
+    public static final int CURRENT_VERSION = 7;
 
     /** Previous bundled defaults, used to restyle untouched messages only. */
     private static final String PREVIOUS_BUNDLE = "/messages-v5.yml";
+    /** Version 6 defaults, used to adopt the wording that changed in version 7. */
+    private static final String VERSION_SIX_BUNDLE = "/messages-v6.yml";
 
     private static final String LEGACY_WORLD_DELETED =
             "&aWorld &b{world} &awas removed from VWorld and its folder was moved to &fplugins/VWorld/trash/{trash}&a. Delete that folder when you are sure.";
@@ -51,6 +53,19 @@ public final class MessageMigrations {
         // previous bundled text are replaced, so operator wording survives.
         if (messages.getInt(VERSION_KEY, 0) < 6 && targetVersion >= 6) {
             changed |= restyleUntouchedDefaults(messages, bundled);
+        }
+
+        // Version 7 groups per-world commands under /vworld world. Messages whose
+        // text is still the version-6 default adopt the new wording (compact trash
+        // list, direct delete, platform note); customised lines are kept. The old
+        // help block documents a tree that no longer exists, so the bundled help
+        // replaces it; the previous file is backed up first.
+        if (messages.getInt(VERSION_KEY, 0) < 7 && targetVersion >= 7) {
+            changed |= adoptChangedDefaults(messages, bundled);
+            if (messages.isSet("messages.help")) {
+                messages.set("messages.help", bundled.getStringList("messages.help"));
+                changed = true;
+            }
         }
 
         String newHeader = bundled.getString("messages.worlds-header");
@@ -100,6 +115,11 @@ public final class MessageMigrations {
             if (VERSION_KEY.equals(path) || bundled.isConfigurationSection(path)) {
                 continue;
             }
+            // The help block is rewritable only by the version-7 migration, so a
+            // restyle never swaps command lines behind the operator's back.
+            if ("messages.help".equals(path)) {
+                continue;
+            }
             if (!previous.isSet(path)) {
                 continue;
             }
@@ -114,7 +134,11 @@ public final class MessageMigrations {
     }
 
     private static YamlConfiguration loadPreviousBundle() {
-        try (InputStream stream = MessageMigrations.class.getResourceAsStream(PREVIOUS_BUNDLE)) {
+        return loadBundle(PREVIOUS_BUNDLE);
+    }
+
+    private static YamlConfiguration loadBundle(String resource) {
+        try (InputStream stream = MessageMigrations.class.getResourceAsStream(resource)) {
             if (stream == null) {
                 return null;
             }
@@ -123,6 +147,39 @@ public final class MessageMigrations {
         } catch (IOException failure) {
             return null;
         }
+    }
+
+    /**
+     * Replaces every message whose current value is still exactly the version-6
+     * default with the version-7 default. This is how the compact trash list,
+     * the direct delete wording and the platform note reach existing installs
+     * without touching messages an operator has rewritten.
+     */
+    static boolean adoptChangedDefaults(YamlConfiguration messages, YamlConfiguration bundled) {
+        YamlConfiguration previous = loadBundle(VERSION_SIX_BUNDLE);
+        if (previous == null) {
+            return false;
+        }
+        boolean changed = false;
+        for (String path : bundled.getKeys(true)) {
+            if (VERSION_KEY.equals(path) || bundled.isConfigurationSection(path)) {
+                continue;
+            }
+            // The help block is replaced as a whole by the version-7 migration.
+            if ("messages.help".equals(path) || !previous.isSet(path)) {
+                continue;
+            }
+            Object current = messages.get(path);
+            if (current == null || !current.equals(previous.get(path))) {
+                continue;
+            }
+            Object replacement = bundled.get(path);
+            if (replacement != null && !replacement.equals(current)) {
+                messages.set(path, replacement);
+                changed = true;
+            }
+        }
+        return changed;
     }
 
     /**

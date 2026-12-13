@@ -12,7 +12,7 @@ import studio.vack.vworld.world.WorldManager;
 import java.util.Locale;
 import java.util.Map;
 
-/** {@code /vworld spawn <set|get> <world> [x y z]} */
+/** {@code /vworld world <world> spawn <set|get> [x y z]} */
 public final class SpawnCommand extends BaseCommand {
 
     public SpawnCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -27,14 +27,14 @@ public final class SpawnCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length < 3) {
-            usage(sender, "/vworld spawn <set|get> <world> [x y z]");
+            usage(sender, "/vworld world <world> spawn <set|get> [x y z]");
             return;
         }
         String action = args[1].toLowerCase(Locale.ROOT);
         String worldName = args[2];
         if (action.equals("get")) {
             if (args.length != 3) {
-                usage(sender, "/vworld spawn get <world>");
+                usage(sender, "/vworld world <world> spawn get");
                 return;
             }
             scheduleRegionWorld(sender, worldName, world -> {
@@ -47,7 +47,7 @@ public final class SpawnCommand extends BaseCommand {
             return;
         }
         if (!action.equals("set")) {
-            usage(sender, "/vworld spawn <set|get> <world> [x y z]");
+            usage(sender, "/vworld world <world> spawn <set|get> [x y z]");
             return;
         }
         if (!require(sender, "vworld.manage")) {
@@ -77,7 +77,7 @@ public final class SpawnCommand extends BaseCommand {
                 return;
             }
         } else {
-            usage(sender, "/vworld spawn set <world> [x y z]");
+            usage(sender, "/vworld world <world> spawn set [x y z]");
             return;
         }
 

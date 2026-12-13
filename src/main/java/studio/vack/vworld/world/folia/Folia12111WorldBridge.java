@@ -7,6 +7,7 @@ import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 import org.bukkit.plugin.java.JavaPlugin;
 import studio.vack.vworld.api.WorldKind;
+import studio.vack.vworld.world.VoidPlatform;
 import studio.vack.vworld.world.VoidWorldGenerator;
 import studio.vack.vworld.world.WorldOperationException;
 
@@ -119,7 +120,7 @@ public final class Folia12111WorldBridge {
      * internal world-construction path. Must be called on the global region thread.
      */
     public static World createOrLoad(String name, WorldKind kind, World.Environment environment,
-                                     boolean generateStructures, boolean mustCreate) {
+                                     boolean generateStructures, boolean mustCreate, VoidPlatform platform) {
         if (!isSupported()) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
                     "Experimental Folia 1.21.x world bridge is not available on this server.");
@@ -129,7 +130,7 @@ public final class Folia12111WorldBridge {
                     "Experimental Folia bridge does not know the custom dimension key for '" + name + "'.");
         }
         try {
-            return createOrLoadInternal(name, kind, environment, generateStructures, mustCreate);
+            return createOrLoadInternal(name, kind, environment, generateStructures, mustCreate, platform);
         } catch (WorldOperationException failure) {
             throw failure;
         } catch (Throwable failure) {
@@ -140,7 +141,8 @@ public final class Folia12111WorldBridge {
     }
 
     private static World createOrLoadInternal(String name, WorldKind kind, World.Environment environment,
-                                              boolean generateStructures, boolean mustCreate) throws Exception {
+                                              boolean generateStructures, boolean mustCreate,
+                                              VoidPlatform platform) throws Exception {
         String dimensionName = FoliaWorldBridge.dimensionPathName(name);
         if (dimensionName == null) {
             throw new WorldOperationException(WorldOperationException.Code.INVALID_NAME,
@@ -292,7 +294,7 @@ public final class Folia12111WorldBridge {
             ChunkGenerator chunkGenerator = null;
             BiomeProvider biomeProvider = null;
             if (kind == WorldKind.VOID) {
-                VoidWorldGenerator generator = new VoidWorldGenerator();
+                VoidWorldGenerator generator = new VoidWorldGenerator(platform);
                 chunkGenerator = generator;
                 biomeProvider = generator.getDefaultBiomeProvider((WorldInfo) worldInfo);
             } else {

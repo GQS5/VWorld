@@ -8,6 +8,10 @@ import java.util.Locale;
  * Pure tab-completion logic. It only reads flat, immutable name lists, which
  * keeps the whole command tree testable without a running server and avoids
  * repeated world lookups during a completion request.
+ *
+ * <p>The tree follows the command layout: every per-world action lives under
+ * {@code /vworld world <world> <action>}, so world names are the very first
+ * completion after {@code world}.</p>
  */
 public final class TabSuggestions {
 
@@ -25,11 +29,11 @@ public final class TabSuggestions {
         /** Loaded worlds that are not managed yet, i.e. import candidates. */
         List<String> unmanagedLoadedWorldNames();
 
-        /** Managed, unloaded worlds, including missing-folder entries delete can unregister. */
+        /** Managed worlds that can be deleted (everything except the primary world). */
         List<String> deletableManagedWorldNames();
 
-        /** Trash entry ids that can be restored or purged. */
-        List<String> trashEntryIds();
+        /** Trash selectors: the 1-based numbers shown by {@code trash list}, plus world names. */
+        List<String> trashSelectors();
 
         /** Online player names, for commands that accept a player argument. */
         default List<String> onlinePlayerNames() {
@@ -67,10 +71,15 @@ public final class TabSuggestions {
     }
 
     /** Which suggestions the sender is allowed to see. */
-    public record Access(boolean canManage, boolean canDanger) {
+    public record Access(boolean canManage, boolean canDanger, boolean canTeleport) {
 
-        public static final Access FULL = new Access(true, true);
-        public static final Access READ_ONLY = new Access(false, false);
+        public static final Access FULL = new Access(true, true, true);
+        public static final Access READ_ONLY = new Access(false, false, false);
+
+        /** Teleport access follows manage access unless a caller says otherwise. */
+        public Access(boolean canManage, boolean canDanger) {
+            this(canManage, canDanger, canManage);
+        }
     }
 
     private static final List<String> KINDS = List.of("void", "normal");
@@ -109,6 +118,11 @@ public final class TabSuggestions {
             return filter(args[0], root);
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("tp")) {
+            sub = "teleport";
+        } else if (sub.equals("rule")) {
+            sub = "gamerule";
+        }
         boolean canManage = access.canManage();
         boolean canDanger = access.canDanger();
         boolean lifecycle = source.lifecycleSupported();
@@ -118,51 +132,46 @@ public final class TabSuggestions {
                 case "create" -> List.of();
                 case "import" -> canDanger && lifecycle
                         ? filter(args[1], source.unmanagedLoadedWorldNames()) : List.of();
-                case "delete" -> canDanger && lifecycle
-                        ? filter(args[1], source.deletableManagedWorldNames()) : List.of();
-                case "info" -> filter(args[1], source.worldNames());
-                case "load" -> canManage && lifecycle
-                        ? filter(args[1], source.loadableManagedWorldNames()) : List.of();
-                case "unload" -> canManage && lifecycle
-                        ? filter(args[1], source.loadedManagedWorldNames()) : List.of();
-                case "teleport", "tp" -> canManage
-                        ? filter(args[1], source.loadedWorldNames()) : List.of();
-                case "difficulty" -> canManage
-                        ? filter(args[1], source.loadedWorldNames()) : List.of();
-                case "time" -> filter(args[1], canManage ? TIME_ACTIONS : TIME_READ_ACTIONS);
-                case "spawn" -> filter(args[1], canManage ? SPAWN_ACTIONS : SPAWN_READ_ACTIONS);
-                case "gamerule", "rule" -> filter(args[1], canManage ? RULE_ACTIONS : RULE_READ_ACTIONS);
-                case "preset" -> !source.presetsSupported() ? List.of()
-                        : filter(args[1], canManage ? PRESET_ACTIONS : PRESET_READ_ACTIONS);
-                case "portal" -> canDanger
-                        ? filter(args[1], PORTAL_TARGETS) : List.of();
-                case "trash" -> canDanger
-                        ? filter(args[1], TRASH_ACTIONS) : List.of();
+                case "world" -> filter(args[1], source.worldNames());
+                case "trash" -> canDanger ? filter(args[1], TRASH_ACTIONS) : List.of();
+                case "portal" -> canDanger ? filter(args[1], PORTAL_TARGETS) : List.of();
+                // Legacy flat commands keep working as hidden aliases; they
+                // still complete the same arguments as their grouped form.
+                case "info", "load", "unload", "delete", "teleport", "difficulty" ->
+                        legacyWorldArgument(sub, args[1], source, access);
+                case "time" -> access.canManage() ? filter(args[1], TIME_ACTIONS) : filter(args[1], TIME_READ_ACTIONS);
+                case "gamerule", "rule" -> access.canManage() ? filter(args[1], RULE_ACTIONS) : filter(args[1], RULE_READ_ACTIONS);
+                case "spawn" -> access.canManage() ? filter(args[1], SPAWN_ACTIONS) : filter(args[1], SPAWN_READ_ACTIONS);
                 default -> List.of();
             };
+        }
+
+        if (sub.equals("world")) {
+            return completeWorld(source, args, access);
         }
 
         if (args.length == 3) {
             return switch (sub) {
                 case "create", "import" -> canDanger && lifecycle ? filter(args[2], KINDS) : List.of();
-                case "delete" -> canDanger && lifecycle ? filter(args[2], CONFIRM) : List.of();
-                case "difficulty" -> canManage ? filter(args[2], DIFFICULTIES) : List.of();
-                case "teleport", "tp" -> canManage
-                        ? filter(args[2], source.onlinePlayerNames()) : List.of();
-                case "spawn" -> spawnWorlds(source, args, canManage);
-                case "time" -> timeWorlds(source, args, canManage);
-                case "gamerule", "rule" -> ruleWorlds(source, args, canManage);
-                case "preset" -> canManage && source.presetsSupported() && args[1].equalsIgnoreCase("apply")
-                        ? filter(args[2], source.loadedWorldNames()) : List.of();
-                case "portal" -> canDanger && isPortalTarget(args[1])
-                        ? filter(args[2], PORTAL_STATES) : List.of();
                 case "trash" -> !canDanger ? List.of()
                         : (args[1].equalsIgnoreCase("restore") || args[1].equalsIgnoreCase("purge"))
-                                ? filter(args[2], source.trashEntryIds()) : List.of();
+                                ? filter(args[2], source.trashSelectors()) : List.of();
+                case "portal" -> canDanger && isPortalTarget(args[1])
+                        ? filter(args[2], PORTAL_STATES) : List.of();
+                // Legacy time|spawn|gamerule take their action first:
+                // time set <world> [value], so the world name comes third.
+                case "time", "gamerule", "spawn" -> actionFirstWorldArgument(sub, args[1], args[2], source, access);
+                // Legacy teleport takes the world first: teleport <world> <player>.
+                case "teleport" -> access.canTeleport()
+                        ? filter(args[2], source.onlinePlayerNames()) : List.of();
                 default -> List.of();
             };
         }
 
+        // Legacy depth-4 and deeper positions, for example
+        // time set <world> <value>, spawn set <world> <x> <y> <z>,
+        // gamerule set <world> <rule> <value>, preset apply <world> <preset>,
+        // and trash purge <entry> confirm.
         if (args.length == 4) {
             if (sub.equals("time") && args[1].equalsIgnoreCase("set")) {
                 return canManage ? filter(args[3], TIME_VALUES) : List.of();
@@ -173,11 +182,9 @@ public final class TabSuggestions {
             if (sub.equals("spawn") && args[1].equalsIgnoreCase("set")) {
                 return canManage ? filter(args[3], source.coordinateSuggestions(0)) : List.of();
             }
-            if (sub.equals("gamerule") || sub.equals("rule")) {
-                if (args[1].equalsIgnoreCase("get")) {
-                    return filter(args[3], source.gameRuleKeys());
-                }
-                if ((args[1].equalsIgnoreCase("set") || args[1].equalsIgnoreCase("reset")) && canManage) {
+            if (sub.equals("gamerule")) {
+                if (args[1].equalsIgnoreCase("get") || (args[1].equalsIgnoreCase("set")
+                        || args[1].equalsIgnoreCase("reset")) && canManage) {
                     return filter(args[3], source.gameRuleKeys());
                 }
                 if (args[1].equalsIgnoreCase("list")) {
@@ -194,10 +201,8 @@ public final class TabSuggestions {
             }
             return List.of();
         }
-
         if (args.length == 5) {
-            if ((sub.equals("gamerule") || sub.equals("rule"))
-                    && args[1].equalsIgnoreCase("set")) {
+            if (sub.equals("gamerule") && args[1].equalsIgnoreCase("set")) {
                 return canManage ? filter(args[4], source.gameRuleValueSuggestions(args[3])) : List.of();
             }
             if (sub.equals("spawn") && args[1].equalsIgnoreCase("set")) {
@@ -205,36 +210,75 @@ public final class TabSuggestions {
             }
             return List.of();
         }
-
         if (args.length == 6 && sub.equals("spawn") && args[1].equalsIgnoreCase("set")) {
             return canManage ? filter(args[5], source.coordinateSuggestions(2)) : List.of();
         }
         return List.of();
     }
 
-    private static List<String> spawnWorlds(Source source, String[] args, boolean canManage) {
-        if (args[1].equalsIgnoreCase("get")) {
-            return filter(args[2], source.loadedWorldNames());
+    private static List<String> completeWorld(Source source, String[] args, Access access) {
+        boolean canManage = access.canManage();
+        if (args.length == 3) {
+            return filter(args[2], worldActions(access, source));
         }
-        return canManage && args[1].equalsIgnoreCase("set")
-                ? filter(args[2], source.loadedWorldNames()) : List.of();
-    }
-
-    private static List<String> timeWorlds(Source source, String[] args, boolean canManage) {
-        if (args[1].equalsIgnoreCase("query")) {
-            return filter(args[2], source.loadedWorldNames());
+        String action = args[2].toLowerCase(Locale.ROOT);
+        if (action.equals("tp")) {
+            action = "teleport";
+        } else if (action.equals("rule")) {
+            action = "gamerule";
         }
-        boolean write = args[1].equalsIgnoreCase("set") || args[1].equalsIgnoreCase("add")
-                || args[1].equalsIgnoreCase("lock") || args[1].equalsIgnoreCase("unlock");
-        return canManage && write ? filter(args[2], source.loadedWorldNames()) : List.of();
-    }
-
-    private static List<String> ruleWorlds(Source source, String[] args, boolean canManage) {
-        if (args[1].equalsIgnoreCase("list") || args[1].equalsIgnoreCase("get")) {
-            return filter(args[2], source.loadedWorldNames());
+        if (args.length == 4) {
+            return switch (action) {
+                case "teleport" -> access.canTeleport()
+                        ? filter(args[3], source.onlinePlayerNames()) : List.of();
+                case "difficulty" -> canManage ? filter(args[3], DIFFICULTIES) : List.of();
+                case "time" -> filter(args[3], canManage ? TIME_ACTIONS : TIME_READ_ACTIONS);
+                case "spawn" -> filter(args[3], canManage ? SPAWN_ACTIONS : SPAWN_READ_ACTIONS);
+                case "gamerule" -> filter(args[3], canManage ? RULE_ACTIONS : RULE_READ_ACTIONS);
+                case "preset" -> !source.presetsSupported() ? List.of()
+                        : filter(args[3], canManage ? PRESET_ACTIONS : PRESET_READ_ACTIONS);
+                default -> List.of();
+            };
         }
-        boolean write = args[1].equalsIgnoreCase("set") || args[1].equalsIgnoreCase("reset");
-        return canManage && write ? filter(args[2], source.loadedWorldNames()) : List.of();
+        if (args.length == 5) {
+            return switch (action) {
+                case "time" -> !canManage ? List.of()
+                        : args[3].equalsIgnoreCase("set") ? filter(args[4], TIME_VALUES)
+                        : args[3].equalsIgnoreCase("add") ? filter(args[4], TIME_ADD_VALUES)
+                        : List.of();
+                case "spawn" -> canManage && args[3].equalsIgnoreCase("set")
+                        ? filter(args[4], source.coordinateSuggestions(0)) : List.of();
+                case "gamerule" -> {
+                    if (args[3].equalsIgnoreCase("list")) {
+                        yield filter(args[4], source.gameRulePages());
+                    }
+                    if (args[3].equalsIgnoreCase("get")
+                            || (canManage && (args[3].equalsIgnoreCase("set")
+                            || args[3].equalsIgnoreCase("reset")))) {
+                        yield filter(args[4], source.gameRuleKeys());
+                    }
+                    yield List.of();
+                }
+                case "preset" -> canManage && source.presetsSupported()
+                        && args[3].equalsIgnoreCase("apply")
+                        ? filter(args[4], source.presetNames()) : List.of();
+                default -> List.of();
+            };
+        }
+        if (args.length == 6) {
+            if (action.equals("gamerule") && canManage && args[3].equalsIgnoreCase("set")) {
+                return filter(args[5], source.gameRuleValueSuggestions(args[4]));
+            }
+            if (action.equals("spawn") && canManage && args[3].equalsIgnoreCase("set")) {
+                return filter(args[5], source.coordinateSuggestions(1));
+            }
+            return List.of();
+        }
+        if (args.length == 7 && action.equals("spawn") && canManage
+                && args[3].equalsIgnoreCase("set")) {
+            return filter(args[6], source.coordinateSuggestions(2));
+        }
+        return List.of();
     }
 
     private static boolean isPortalTarget(String target) {
@@ -242,49 +286,109 @@ public final class TabSuggestions {
     }
 
     /**
-     * Root commands visible to the sender. Read-capable mixed commands are
-     * always offered because every sender reaching completion has read access;
-     * write-only roots follow the sender's manage/danger access, and lifecycle
-     * roots disappear where the platform cannot run them.
+     * Legacy world-first commands ({@code info <world>}, {@code load <world>},
+     * {@code unload <world>}, {@code delete <world>}, {@code teleport <world>}
+     * and {@code difficulty <world>}) complete managed world names, narrowed
+     * by the sender's access.
+     */
+    private static List<String> legacyWorldArgument(String sub, String token, Source source, Access access) {
+        List<String> worlds;
+        switch (sub) {
+            case "info" -> worlds = source.worldNames();
+            case "load", "unload" -> worlds = access.canManage() ? source.loadableManagedWorldNames() : List.of();
+            case "delete" -> worlds = access.canDanger() ? source.deletableManagedWorldNames() : List.of();
+            case "teleport" -> worlds = access.canTeleport() ? source.worldNames() : List.of();
+            default -> worlds = access.canManage() ? source.worldNames() : List.of();
+        }
+        return filter(token, worlds);
+    }
+
+    /**
+     * Legacy action-first commands ({@code time <action> <world>},
+     * {@code gamerule <action> <world>}, {@code spawn <action> <world>})
+     * complete the world name after the action.
+     */
+    private static List<String> actionFirstWorldArgument(String sub, String actionToken, String token, Source source, Access access) {
+        boolean known;
+        switch (sub) {
+            case "time" -> known = switch (actionToken.toLowerCase(Locale.ROOT)) {
+                case "set", "add", "query", "lock", "unlock" -> true;
+                default -> false;
+            };
+            case "gamerule" -> known = switch (actionToken.toLowerCase(Locale.ROOT)) {
+                case "list", "get", "set", "reset" -> true;
+                default -> false;
+            };
+            case "spawn" -> known = switch (actionToken.toLowerCase(Locale.ROOT)) {
+                case "get", "set" -> true;
+                default -> false;
+            };
+            default -> known = false;
+        }
+        if (!known) {
+            return List.of();
+        }
+        if (isWriteAction(sub, actionToken) && !access.canManage()) {
+            return List.of();
+        }
+        return filter(token, source.worldNames());
+    }
+
+    /** Whether the given action of a legacy action-first command writes to a world. */
+    private static boolean isWriteAction(String sub, String actionToken) {
+        return switch (sub) {
+            case "time" -> !actionToken.equalsIgnoreCase("query");
+            case "gamerule" -> actionToken.equalsIgnoreCase("set") || actionToken.equalsIgnoreCase("reset");
+            case "spawn" -> actionToken.equalsIgnoreCase("set");
+            default -> false;
+        };
+    }
+
+    /** Actions offered for one world, in the order the help lists them. */
+    private static List<String> worldActions(Access access, Source source) {
+        boolean lifecycle = source.lifecycleSupported();
+        List<String> actions = new ArrayList<>();
+        actions.add("info");
+        if (access.canTeleport()) {
+            actions.add("teleport");
+        }
+        if (access.canManage() && lifecycle) {
+            actions.add("load");
+            actions.add("unload");
+        }
+        if (access.canManage()) {
+            actions.add("difficulty");
+        }
+        actions.add("time");
+        actions.add("spawn");
+        actions.add("gamerule");
+        if (source.presetsSupported()) {
+            actions.add("preset");
+        }
+        if (access.canDanger() && lifecycle) {
+            actions.add("delete");
+        }
+        return actions;
+    }
+
+    /**
+     * Root commands visible to the sender. Every entry is a stable top-level
+     * command; per-world work is grouped under {@code world}.
      */
     private static List<String> roots(Access access, Source source) {
         boolean lifecycle = source.lifecycleSupported();
         List<String> roots = new ArrayList<>();
         roots.add("help");
+        roots.add("world");
+        roots.add("list");
         if (access.canDanger() && lifecycle) {
             roots.add("create");
-        }
-        roots.add("list");
-        roots.add("info");
-        if (access.canDanger() && lifecycle) {
             roots.add("import");
-        }
-        if (access.canManage() && lifecycle) {
-            roots.add("load");
-            roots.add("unload");
-        }
-        if (access.canManage()) {
-            roots.add("teleport");
-        }
-        if (access.canDanger() && lifecycle) {
-            roots.add("delete");
         }
         if (access.canDanger()) {
             roots.add("trash");
-        }
-        if (access.canManage()) {
-            roots.add("difficulty");
-        }
-        roots.add("time");
-        roots.add("spawn");
-        roots.add("gamerule");
-        roots.add("rule");
-        if (source.presetsSupported()) {
-            roots.add("preset");
-        }
-        if (access.canDanger()) {
-            roots.add("reload");
             roots.add("portal");
+            roots.add("reload");
         }
         return roots;
     }

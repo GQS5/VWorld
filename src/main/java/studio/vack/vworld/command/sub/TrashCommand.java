@@ -9,18 +9,17 @@ import studio.vack.vworld.world.WorldManager;
 import studio.vack.vworld.world.WorldOperationException;
 
 import java.io.IOException;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
-/** {@code /vworld trash <list|restore|purge> ...} inspects and manages deleted worlds. */
+/**
+ * {@code /vworld trash <list|restore|purge> ...} inspects and manages deleted
+ * worlds. The list is deliberately short: a number and the world name. The
+ * number is accepted by {@code restore} and {@code purge}, and the full entry
+ * id or world name still work for scripts.
+ */
 public final class TrashCommand extends BaseCommand {
-
-    private static final DateTimeFormatter DELETED_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     public TrashCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
         super(plugin, worlds, messages);
@@ -39,7 +38,7 @@ public final class TrashCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length < 2) {
-            usage(sender, "/vworld trash <list|restore <entry>|purge <entry> confirm>");
+            usage(sender, "/vworld trash <list|restore <number>|purge <number> confirm>");
             return;
         }
         String action = args[1].toLowerCase(java.util.Locale.ROOT);
@@ -53,7 +52,7 @@ public final class TrashCommand extends BaseCommand {
             }
             case "restore" -> {
                 if (args.length != 3) {
-                    usage(sender, "/vworld trash restore <entry>");
+                    usage(sender, "/vworld trash restore <number>");
                     return;
                 }
                 String selector = args[2];
@@ -61,13 +60,13 @@ public final class TrashCommand extends BaseCommand {
             }
             case "purge" -> {
                 if (args.length != 4 || !args[3].equalsIgnoreCase("confirm")) {
-                    usage(sender, "/vworld trash purge <entry> confirm");
+                    usage(sender, "/vworld trash purge <number> confirm");
                     return;
                 }
                 String selector = args[2];
                 scheduleGlobal(sender, () -> purge(sender, selector));
             }
-            default -> usage(sender, "/vworld trash <list|restore <entry>|purge <entry> confirm>");
+            default -> usage(sender, "/vworld trash <list|restore <number>|purge <number> confirm>");
         }
     }
 
@@ -85,28 +84,25 @@ public final class TrashCommand extends BaseCommand {
             send(sender, "trash-empty");
             return;
         }
-        for (TrashEntry entry : entries) {
+        for (int index = 0; index < entries.size(); index++) {
+            TrashEntry entry = entries.get(index);
             send(sender, "trash-entry", Map.of(
-                    "id", entry.id(),
-                    "world", entry.worldName() == null ? "?" : entry.worldName(),
-                    "type", entry.kind() == null ? "UNKNOWN" : entry.kind().name(),
-                    "environment", entry.environment() == null ? "UNKNOWN" : entry.environment().name(),
-                    "deleted", formatDeletedAt(entry.deletedAt()),
-                    "registered", entry.canRegister() ? "&aYes" : "&eNo metadata"));
+                    "index", index + 1,
+                    "world", entry.worldName() == null ? "?" : entry.worldName()));
         }
     }
 
     private void restore(CommandSender sender, String selector) {
         try {
-            TrashEntry restored = worlds.restoreTrashEntry(selector);
+            TrashEntry restored = worlds.restoreTrashEntry(resolve(selector));
             if (restored.canRegister()) {
                 send(sender, "trash-restored", Map.of(
-                        "world", restored.worldName(),
+                        "world", restored.worldName() == null ? "?" : restored.worldName(),
                         "id", restored.id(),
                         "target", displayTarget(restored)));
             } else {
                 send(sender, "trash-restored-unregistered", Map.of(
-                        "world", restored.worldName(),
+                        "world", restored.worldName() == null ? "?" : restored.worldName(),
                         "id", restored.id()));
             }
         } catch (WorldOperationException operation) {
@@ -116,12 +112,41 @@ public final class TrashCommand extends BaseCommand {
 
     private void purge(CommandSender sender, String selector) {
         try {
-            TrashEntry purged = worlds.purgeTrashEntry(selector);
+            TrashEntry purged = worlds.purgeTrashEntry(resolve(selector));
             send(sender, "trash-purged", Map.of(
                     "id", purged.id(),
                     "world", purged.worldName() == null ? "?" : purged.worldName()));
         } catch (WorldOperationException operation) {
             handleFailure(sender, selector, "purge", operation);
+        }
+    }
+
+    /**
+     * Turns the number shown by {@code trash list} into that entry's id. Every
+     * other value is passed through, so ids and world names keep working.
+     */
+    private String resolve(String selector) {
+        String trimmed = selector == null ? "" : selector.trim();
+        if (trimmed.isEmpty() || !trimmed.chars().allMatch(Character::isDigit)) {
+            return selector;
+        }
+        int index;
+        try {
+            index = Integer.parseInt(trimmed);
+        } catch (NumberFormatException overflow) {
+            return selector;
+        }
+        try {
+            List<TrashEntry> entries = worlds.listTrashEntries();
+            if (index < 1 || index > entries.size()) {
+                throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
+                        "Trash entry number " + index + " is out of range.");
+            }
+            return entries.get(index - 1).id();
+        } catch (IOException exception) {
+            plugin.getLogger().log(Level.SEVERE, "Could not list the VWorld trash directory.", exception);
+            throw new WorldOperationException(WorldOperationException.Code.DELETE_FAILED,
+                    "Could not read the trash directory.", exception);
         }
     }
 
@@ -170,9 +195,5 @@ public final class TrashCommand extends BaseCommand {
             return restored.originalPath();
         }
         return restored.folder().getFileName().toString();
-    }
-
-    private static String formatDeletedAt(long deletedAt) {
-        return deletedAt <= 0L ? "unknown" : DELETED_FORMAT.format(Instant.ofEpochMilli(deletedAt));
     }
 }

@@ -1,0 +1,39 @@
+# Editable world presets. Use canonical GameRule registry keys; legacy aliases are resolved on older 1.21.x servers.
+# Boolean rules accept true/false; integer rules accept whole numbers.
+# Raising presets-version signals a schema change; do not edit this value.
+presets-version: 1
+presets:
+  smp:
+    description: General Survival Multiplayer defaults.
+    difficulty: NORMAL
+    gamerules:
+      minecraft:spawn_mobs: true
+      minecraft:advance_time: true
+      minecraft:advance_weather: true
+      minecraft:keep_inventory: false
+      minecraft:mob_griefing: true
+
+  spawn:
+    description: Quiet spawn world with no natural mob spawning.
+    difficulty: PEACEFUL
+    gamerules:
+      minecraft:spawn_mobs: false
+      minecraft:advance_time: false
+      minecraft:advance_weather: false
+
+  creative:
+    description: Creative building world.
+    difficulty: PEACEFUL
+    gamerules:
+      minecraft:keep_inventory: true
+      minecraft:spawn_mobs: false
+
+  resource:
+    description: Resource world with normal Survival rules.
+    difficulty: HARD
+    gamerules:
+      minecraft:spawn_mobs: true
+      minecraft:advance_time: true
+      minecraft:advance_weather: true
+      minecraft:keep_inventory: false
+      minecraft:mob_griefing: true

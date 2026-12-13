@@ -1,0 +1,30 @@
+# VWorld configuration
+settings:
+  # Automatically load worlds created and registered by VWorld on supported Paper startup.
+  auto-load-managed-worlds: true
+
+  # Initial world spawn Y for newly created Void worlds.
+  # Build a platform or paste your spawn before allowing players to use this world.
+  void-spawn-y: 80
+
+  # Prevent unloading the server's primary world.
+  protect-primary-world: true
+
+  # Close the End to players. Entry through End portals and End gateways is
+  # cancelled, while travel back out of the End is always allowed. The portal
+  # itself may still be lit; it simply cannot take anyone through until opened.
+  # Toggle at runtime with: /vworld portal end <open|close>
+  block-end-portals: false
+
+  # Close the Nether to players. Travel into the Nether is cancelled, while
+  # travel back out of the Nether is always allowed. Toggle at runtime with:
+  # /vworld portal nether <open|close>
+  block-nether-portals: false
+
+  # EXPERIMENTAL: allow VWorld to create/load/unload worlds on Folia 1.21.11
+  # and 26.1.2 by rebuilding ServerLevels through Folia-internal APIs
+  # (reflection). Folia's public Bukkit world lifecycle throws
+  # UnsupportedOperationException, so this path is version-locked, opt-in, and
+  # must be tested on a server copy first. It has no effect on Paper or on
+  # other Folia versions.
+  experimental-folia-bridge: false

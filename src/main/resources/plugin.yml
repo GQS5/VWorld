@@ -1,0 +1,42 @@
+﻿name: VWorld
+version: '1.0.0'
+main: studio.vack.vworld.VWorldPlugin
+description: Lightweight world management by VackStudio.
+author: VackStudio
+api-version: '1.21.1'
+folia-supported: true
+website: https://vackstudio.site
+
+commands:
+  vworld:
+    description: VWorld world management command.
+    usage: /vworld help
+    aliases: [vw]
+
+permissions:
+  vworld.admin:
+    description: Grants every VWorld permission.
+    default: op
+    children:
+      vworld.danger: true
+      vworld.portal.bypass: true
+
+  vworld.portal.bypass:
+    description: Enter closed End and Nether portals.
+    default: false
+
+  vworld.danger:
+    description: Create, import, delete and trash worlds, control portals, and reload VWorld.
+    default: false
+    children:
+      vworld.manage: true
+
+  vworld.manage:
+    description: Change world settings and presets, load and unload worlds.
+    default: op
+    children:
+      vworld.read: true
+
+  vworld.read:
+    description: List worlds and read their settings.
+    default: op

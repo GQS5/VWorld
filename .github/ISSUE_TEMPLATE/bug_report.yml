@@ -1,0 +1,51 @@
+name: Bug report
+description: Report a reproducible problem with VWorld
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please use the **latest release** and search open issues first.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Server platform and version
+      description: Exact server software and Minecraft version you tested on.
+      options:
+        - Paper 1.21.1
+        - Paper 1.21.4
+        - Paper 1.21.8
+        - Paper 1.21.11
+        - Paper 26.1.2
+        - Paper 26.4
+        - Folia (experimental bridge enabled)
+        - Folia (bridge disabled)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: What happened, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Exact commands and configuration involved.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: Paste the console excerpt (remove IPs and tokens). Attach a full log file if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: VWorld configuration
+      description: Paste plugins/VWorld/config.yml settings relevant to the issue (experimental-folia-bridge value included).

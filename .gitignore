@@ -1,0 +1,21 @@
+# Build output
+build/
+.gradle/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# Operating systems
+.DS_Store
+Thumbs.db
+
+# Local test servers and scratch data
+run/
+server/
+servers/
+*.log

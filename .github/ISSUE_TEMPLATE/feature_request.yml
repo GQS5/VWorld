@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an improvement for VWorld
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do that VWorld cannot do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you would like, including commands or API shape if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds, other plugins, or related Folia/Paper limitations.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Primary platform
+      options:
+        - Paper
+        - Folia (experimental bridge)
+        - Both

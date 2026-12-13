@@ -1,0 +1,111 @@
+# Changelog
+
+## 1.0.0 - experimental Folia bridge and empty-registry fix
+
+- Added an opt-in experimental Folia bridge (`settings.experimental-folia-bridge`, default `false`) for Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3 (two reflective adapters, one per architecture family). Each rebuilds worlds through that line's internal startup path on the global region thread and unloads by saving per-region, closing the chunk source and entity manager, and removing the level from both registries. Custom environments are refused, and every other Folia version stays on the safe refusal path.
+- Expanded the public `VWorldApi` (all additions are default methods, so existing consumers keep linking): loaded-world lookup and `WorldInfo` snapshots, Folia/bridge/lifecycle flags, asynchronous load/unload/import/delete, portal-gate getters/setters persisted through the comment-preserving config writer, trash list/restore/purge, and reload.
+- With the bridge enabled, create/load/unload/import/delete/trash and restart auto-load work on Folia 26.1.2. Auto-load is scheduled at enable because the overworld load event fires before plugins enable.
+- Fixed registry persistence for the empty case: unregistering the last world now writes an explicit stamped `worlds: {}` section, and stamped empty files written by older builds load as a valid empty registry instead of failing startup closed. Unstamped or partial files are still rejected and backed up.
+- Expanded the suite to 97 tests. Live-tested on every supported Folia build (1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3): Void and Normal create/load/unload, delete/trash restore/purge, restart auto-load, refusal with the bridge disabled, and a Paper create/load/unload/delete regression pass.
+
+## 1.0.0 - tab completion audit
+
+- Root completion now offers read-capable mixed commands (`time`, `spawn`, `gamerule`, `preset`) to read-only senders, with only their read actions, and includes the `rule` alias for `gamerule`.
+- Write completion is gated at every depth: without `vworld.manage`, `time set/add/lock/unlock`, `spawn set`, `gamerule set/reset`, `preset apply`, and `difficulty` offer no world, rule, value, or preset suggestions. Unknown actions no longer leak deeper suggestions.
+- On Folia, lifecycle roots and candidates (`create`, `import`, `load`, `unload`, `delete`) are hidden; supported settings and trash operations remain. An unsupported `presets.yml` hides the `preset` root, its actions, and preset names.
+- `gamerule list` page completion is generated from the live rule count instead of a fixed `1`-`3`; `gamerule set` values are typed by the selected rule (booleans only for boolean rules, integers only for integer rules).
+- Completion matching now also matches the suffix after `:` in namespaced GameRule keys, so `max` finds `minecraft:max_entity_cramming` on registry-based servers.
+- `time add` offers signed tick examples, `time set` also offers numeric tick values, and `spawn set` coordinates offer `0` from the console or the player's current X/Y/Z in game.
+- `delete` completion now includes every registered unloaded world, including stale entries whose folder is missing (delete unregisters those).
+- Expanded the suite to 88 tests. Live-tested through the probe completer on Paper 1.21.1, Paper 26.4, and Folia 26.1.2, including deep read-only denial, Folia root hiding, unsupported-preset hiding, dynamic pages, typed values, and player spawn coordinates.
+
+## 1.0.0 - trash management and restore
+
+- Added `/vworld trash list`, `/vworld trash restore <entry>`, and `/vworld trash purge <entry> confirm`. Selectors accept a full entry id, an exact world name, or a unique entry-id prefix; ambiguous selectors are rejected.
+- `delete` now writes a sibling `<entry-id>.vworld-trash.yml` recording kind, environment, auto-load, creation/deletion times, and the original container-relative folder. Restore moves the folder back on both storage layouts, re-registers it, deletes the metadata, and does not load the world.
+- Restore rolls the folder back to trash if re-registration fails. Legacy trash entries without metadata restore the folder only; VWorld does not guess their kind or environment.
+- Purge requires `confirm` and only removes a verified direct child of the trash root and its metadata.
+- Trash list/restore/purge run as validated filesystem/registry operations and are available on Folia; runtime world lifecycle (including `delete`) remains disabled there.
+- Bumped `messages.yml` to version 5. The upgrade adds trash help lines and replaces the old deleted-world message with restore/purge instructions.
+- Expanded the suite to 85 tests (`TrashStoreTest`, wider tab-completion and migration coverage). Live-tested create/unload/delete/list/restore/load/unload/delete/purge on Paper 1.21.1 and 26.4, plus trash list/restore/purge on Folia.
+
+## 1.0.0 - portal access gate
+
+- Added `/vworld portal <end|nether|both|status> [open|close]` with `block-end-portals` and `block-nether-portals` in `config.yml`. Closing a dimension cancels entry through its portals and takes effect on the next portal event, with no restart.
+- Travel out of a closed dimension and End gateway travel are never blocked, so closing a world cannot trap a player.
+- A complete End portal stays lit and frames stay filled while the End is closed; reopening the End makes the same portal work immediately. Inserting an eye while closed is allowed but warns the player.
+- Added `vworld.portal.bypass` and made `vworld.admin` inherit it. Portal commands require `vworld.danger`, and tab completion hides them from lower permissions.
+- Portal state is saved to `config.yml` before success is reported; a failed save restores the previous value and reports the error.
+- Added `sendDirect` to `MessageService` for events that already run on the owning thread, which keeps Folia region-tick message delivery correct.
+- Bumped `messages.yml` to version 4 with portal status, blocked-entry, frame-warning, and save-failure messages.
+- Upgrading an existing `messages.yml` now also adds help lines for commands the file does not mention yet (for example `/vworld portal`), inserting them before the closing separator without duplicating an existing entry.
+- Expanded the suite to 76 tests. Live-tested entry denial, exit allowance, gateway behaviour, bypass permission, and instant toggling on Paper 1.21.1, Paper 26.4, and Folia 26.1.2.
+
+## 1.0.0 - functional completion pass
+
+- Added `/vworld import <world> <void|normal>` to adopt an already loaded world without creating or moving files; the chosen kind is stored so a later `load` uses the right generator.
+- Added `/vworld delete <world> confirm` for managed, unloaded worlds. The folder is moved into `plugins/VWorld/trash/<name>-<timestamp>` before the registry entry is removed; a failed registry write restores the folder, and an incomplete restore is reported as critical.
+- Added `registry-version: 1` to `worlds.yml`. Files without a stamp are treated as version 1; a newer version is backed up and rejected, never rewritten.
+- Added `presets-version: 1` to `presets.yml`. An unsupported or invalid stamp disables preset commands with a severe log and leaves the file untouched.
+- Split permissions into `vworld.read`, `vworld.manage`, `vworld.danger`, and `vworld.admin`; enforced per subcommand and per action, and removed the command-level permission from `plugin.yml`.
+- Tab completion now filters subcommands and actions by the sender's permissions.
+- Bumped `messages.yml` to version 3 and added import/delete/delete-failure/preset-disabled messages plus help lines.
+- Runtime message lookups now consult bundled defaults, so a key added in a new release renders even before the file is rewritten.
+- Expanded the suite to 58 tests and exercised import, delete, trash rollback paths, permission denial, permission-aware completion, and the preset schema gate on live Paper and Folia servers.
+
+## 1.0.0 - final production pass
+
+- Added `messages.yml` versioning (`messages-version: 2`) with a backed-up, targeted upgrade: legacy headers and mojibake list bullets are replaced, missing keys are merged from the bundled defaults, and operator-customised text is left untouched.
+- Replaced `org.bukkit.ChatColor` with `LegacyColors` (standard codes plus `&#RRGGBB`) and send messages as Adventure `Component`s, removing the deprecated `CommandSender#sendMessage(String)` path.
+- Extracted preset application into `PresetApplier`; rollback now reverses only the rules that were actually applied, newest first, and keeps rollback failures attached to the original cause.
+- Split `VWorldCommand` into a thin dispatcher plus one `SubCommand` class per command under `command/sub/`, with shared messaging, scheduling, and error handling in `BaseCommand`.
+- Replaced inline tab completion with a pure `TabSuggestions` matrix over a `TabSuggestions.Source` snapshot, so the completion rules are unit-tested rather than only observed in game.
+- Fixed world folder resolution for the 26.x storage layout (`world/dimensions/minecraft/<name>`) across load candidates, `load`, duplicate detection, and create rollback.
+- Expanded the suite to 46 tests and added `LegacyColorsTest`, `MessageMigrationsTest`, `PresetApplierTest`, and `TabSuggestionsTest`.
+- Certified live on Paper 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, and 26.4, plus Folia 26.1.2, including a probe plugin that calls the real registered tab completer.
+
+## 1.0.0 - production hardening (continuation)
+
+- Fixed Folia time, GameRule, difficulty, and preset changes by running them on the global region scheduler; spawn changes remain region-scoped.
+- Restored previous GameRules and difficulty when a preset fails part-way through.
+- Fixed placeholder/colour ordering and removed corrupted list bullets from bundled messages.
+- Cached `presets.yml` and GameRule lookup; removed disk reads from preset tab completion.
+- Avoided redundant registry YAML parses by comparing the last committed file snapshot.
+- Rejected empty `worlds: {}` registries and kept strict backup/external-change protection.
+- Stopped logging stack traces for expected user errors; registry reload failures now log concisely.
+- Merged bundled message defaults for existing installations.
+- Added a Gradle wrapper and expanded the suite to 27 tests.
+
+## 1.0.0 - audit hardening
+
+- Replaced lenient `YamlConfiguration.loadConfiguration` registry loading with strict parsing.
+- Back up malformed or invalid `worlds.yml` files before refusing startup or writes.
+- Write registry changes through a temporary file and atomic replacement; swap in-memory records only after a successful disk commit.
+- Detect external registry corruption, deletion, and valid external changes before overwriting; retain in-memory records if a previously loaded registry file disappears.
+- Roll back newly created worlds when initialization or registry persistence fails; report incomplete rollback as critical.
+- Reject `NaN` and infinite spawn coordinates.
+- Replace English-message substring error classification with typed world-operation error codes.
+- Match GameRule identifiers exactly, reject ambiguous matches, and align presets with canonical registry keys plus explicit legacy aliases.
+- Improve `load` and `unload` tab suggestions so they reflect managed/loaded state.
+- Reject Windows-reserved world device names.
+- Remove unused generator metadata fields from `worlds.yml` output.
+- Prevent placeholder values from being reinterpreted as legacy chat colour codes.
+- Add registry, coordinate, name, GameRule identifier, and bundled preset tests.
+
+## Initial feature set
+
+- Dependency-free Void generator and Normal world creation.
+- Managed-world registry and Paper startup auto-load.
+- Safe Paper world load/unload, GameRule management, presets, difficulty, and spawn commands.
+- Public `VWorldApi` service for integration from VSM.
+- Java 21 bytecode and Paper API 1.21.1 build baseline; no NMS.
+
+
+## 1.0.0 - continuation work
+
+- Added per-world time commands: set, add, query, lock, and unlock.
+- Added named time presets and strict 0Ã¢â‚¬â€œ23999 tick validation.
+- Daylight-cycle lock uses the version-aware GameRule resolver to handle the renamed `advance_time` rule.
+- Existing empty or incomplete `worlds.yml` files are now treated as invalid and backed up instead of being interpreted as an empty registry.
+- Corrupt registry backup names now include sub-second uniqueness to avoid same-second collisions.
+- Added tests for empty registry rejection and time parsing.

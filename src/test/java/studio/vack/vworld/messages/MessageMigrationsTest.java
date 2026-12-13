@@ -1,0 +1,190 @@
+package studio.vack.vworld.messages;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class MessageMigrationsTest {
+
+    private static YamlConfiguration bundled() {
+        YamlConfiguration bundled = new YamlConfiguration();
+        bundled.set("messages.worlds-header", "&dWorlds &8(&f{count}&8):");
+        bundled.set("messages.world-entry", "&8 - &b{world} &7| &f{type} &7| {status}");
+        bundled.set("messages.world-exists-folder",
+                "&eA world folder named &b{world} &ealready exists. Load it and use &b/vworld import {world} <void|normal>&e.");
+        bundled.set("messages.new-key", "&aNew");
+        bundled.set("messages.world-deleted",
+                "&aWorld &b{world} &awas removed from VWorld and its folder was moved to &fplugins/VWorld/trash/{trash}&a. Restore it with &b/vworld trash restore {trash}&a, or purge it permanently with &b/vworld trash purge {trash} confirm&a.");
+        bundled.set("messages.help", java.util.List.of(
+                "&8&m----------------------------------------",
+                "&d&lVWorld &8| &7World Management",
+                "&b/vworld create <name> <void|normal> &8- &7Create a world",
+                "&b/vworld preset apply <world> <preset>",
+                "&b/vworld portal <end|nether|both|status> [open|close] &8- &7Control portal access",
+                "&b/vworld trash list &8- &7List deleted worlds in trash",
+                "&b/vworld trash restore <entry> &8- &7Restore a deleted world",
+                "&b/vworld trash purge <entry> confirm &8- &7Permanently delete a trash entry",
+                "&b/vworld reload &8- &7Reload VWorld configuration",
+                "&8&m----------------------------------------"));
+        return bundled;
+    }
+
+    @Test
+    void addsNewHelpLineBeforeTrailingSeparator() {
+        java.util.List<String> previous = new java.util.ArrayList<>(
+                bundled().getStringList("messages.help"));
+        previous.removeIf(line -> line.contains("/vworld portal"));
+
+        YamlConfiguration user = new YamlConfiguration();
+        user.set(MessageMigrations.VERSION_KEY, 3);
+        user.set("messages.help", previous);
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 4));
+
+        java.util.List<String> help = user.getStringList("messages.help");
+        assertEquals("&b/vworld portal <end|nether|both|status> [open|close] &8- &7Control portal access",
+                help.get(help.size() - 2), "the new command line goes before the closing separator");
+        assertEquals("&8&m----------------------------------------", help.get(help.size() - 1));
+        assertEquals(1, help.stream().filter(line -> line.contains("/vworld portal")).count());
+        assertEquals(4, user.getInt(MessageMigrations.VERSION_KEY));
+    }
+
+    @Test
+    void neverDuplicatesAnExistingHelpLine() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set(MessageMigrations.VERSION_KEY, 3);
+        user.set("messages.help", java.util.List.of(
+                "&b/vworld portal <end|nether|both|status> [open|close] &8- &7Control portal access",
+                "&8&m----------------------------------------"));
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 4));
+
+        java.util.List<String> help = user.getStringList("messages.help");
+        assertEquals(1, help.stream()
+                .filter(line -> line.contains("/vworld portal"))
+                .count());
+    }
+
+    @Test
+    void appendsMissingHelpLineWhenNoSeparatorExists() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set(MessageMigrations.VERSION_KEY, 3);
+        user.set("messages.help", java.util.List.of(
+                "&b/vworld create <name> <void|normal> &8- &7Create a world",
+                "&b/vworld reload &8- &7Reload VWorld configuration"));
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 4));
+
+        java.util.List<String> help = user.getStringList("messages.help");
+        assertTrue(help.stream().anyMatch(line -> line.contains("/vworld portal")),
+                "missing command lines are appended when no separator exists");
+    }
+
+    @Test
+    void addsTrashHelpLinesAndUpdatesDeletedMessageAtVersionFive() {
+        java.util.List<String> previous = new java.util.ArrayList<>(
+                bundled().getStringList("messages.help"));
+        previous.removeIf(line -> line.contains("/vworld trash"));
+
+        YamlConfiguration user = new YamlConfiguration();
+        user.set(MessageMigrations.VERSION_KEY, 4);
+        user.set("messages.help", previous);
+        user.set("messages.world-deleted",
+                "&aWorld &b{world} &awas removed from VWorld and its folder was moved to &fplugins/VWorld/trash/{trash}&a. Delete that folder when you are sure.");
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 5));
+
+        java.util.List<String> help = user.getStringList("messages.help");
+        assertEquals(1, help.stream().filter(line -> line.contains("/vworld trash list")).count());
+        assertEquals(1, help.stream().filter(line -> line.contains("/vworld trash restore")).count());
+        assertEquals(1, help.stream().filter(line -> line.contains("/vworld trash purge")).count());
+        assertEquals("&8&m----------------------------------------", help.get(help.size() - 1));
+        assertEquals(bundled().getString("messages.world-deleted"), user.getString("messages.world-deleted"));
+        assertEquals(5, user.getInt(MessageMigrations.VERSION_KEY));
+    }
+
+    @Test
+    void replacesLegacyHeaderAndBulletEntry() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set("messages.worlds-header", "&dManaged worlds &8(&f{count}&8):");
+        user.set("messages.world-entry", "&8 \u2022 &b{world} &7| &f{type} &7| {status}");
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 2));
+
+        assertEquals("&dWorlds &8(&f{count}&8):", user.getString("messages.worlds-header"));
+        assertEquals("&8 - &b{world} &7| &f{type} &7| {status}",
+                user.getString("messages.world-entry"));
+        assertEquals(2, user.getInt("messages-version"));
+    }
+
+    @Test
+    void replacesMojibakeBullet() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set("messages.world-entry", "&8 \u00E2\u20AC\u00A2 &b{world}");
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 2));
+        assertEquals("&8 - &b{world} &7| &f{type} &7| {status}",
+                user.getString("messages.world-entry"));
+    }
+
+    @Test
+    void keepsCustomMessagesIntact() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set("messages.worlds-header", "&dMy own world list &8(&f{count}&8):");
+        user.set("messages.world-entry", "&8> &b{world} &7[{type}] {status}");
+
+        // The version stamp is still written, but custom text must survive.
+        assertTrue(MessageMigrations.migrate(user, bundled(), 2));
+
+        assertEquals("&dMy own world list &8(&f{count}&8):",
+                user.getString("messages.worlds-header"));
+        assertEquals("&8> &b{world} &7[{type}] {status}", user.getString("messages.world-entry"));
+        assertEquals(2, user.getInt(MessageMigrations.VERSION_KEY));
+    }
+
+    @Test
+    void stampsVersionWithoutTouchingCustomText() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set(MessageMigrations.VERSION_KEY, 1);
+        user.set("messages.worlds-header", "Custom");
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 2));
+        assertEquals(2, user.getInt(MessageMigrations.VERSION_KEY));
+        assertEquals("Custom", user.getString("messages.worlds-header"));
+    }
+
+    @Test
+    void doesNothingWhenAlreadyCurrent() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set(MessageMigrations.VERSION_KEY, 2);
+        user.set("messages.worlds-header", "&dWorlds &8(&f{count}&8):");
+
+        assertFalse(MessageMigrations.migrate(user, bundled(), 2));
+    }
+
+    @Test
+    void upgradesLegacyFolderHintAtVersionThree() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set("messages.world-exists-folder",
+                "&eA world folder named &b{world} &ealready exists. Use &b/vworld load {world} &eif it is a VWorld-managed world.");
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 3));
+
+        assertEquals(bundled().getString("messages.world-exists-folder"),
+                user.getString("messages.world-exists-folder"));
+        assertEquals(3, user.getInt(MessageMigrations.VERSION_KEY));
+    }
+
+    @Test
+    void keepsCustomFolderHint() {
+        YamlConfiguration user = new YamlConfiguration();
+        user.set("messages.world-exists-folder", "&cMy own folder message.");
+
+        assertTrue(MessageMigrations.migrate(user, bundled(), 3));
+
+        assertEquals("&cMy own folder message.", user.getString("messages.world-exists-folder"));
+    }
+}

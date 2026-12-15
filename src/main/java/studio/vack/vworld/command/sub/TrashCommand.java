@@ -88,7 +88,7 @@ public final class TrashCommand extends BaseCommand {
             TrashEntry entry = entries.get(index);
             send(sender, "trash-entry", Map.of(
                     "index", index + 1,
-                    "world", entry.worldName() == null ? "?" : entry.worldName()));
+                    "world", entry.worldName() == null ? messages.get("status-unknown") : entry.worldName()));
         }
     }
 
@@ -97,12 +97,12 @@ public final class TrashCommand extends BaseCommand {
             TrashEntry restored = worlds.restoreTrashEntry(selector);
             if (restored.canRegister()) {
                 send(sender, "trash-restored", Map.of(
-                        "world", restored.worldName() == null ? "?" : restored.worldName(),
+                        "world", restored.worldName() == null ? messages.get("status-unknown") : restored.worldName(),
                         "id", restored.id(),
                         "target", displayTarget(restored)));
             } else {
                 send(sender, "trash-restored-unregistered", Map.of(
-                        "world", restored.worldName() == null ? "?" : restored.worldName(),
+                        "world", restored.worldName() == null ? messages.get("status-unknown") : restored.worldName(),
                         "id", restored.id()));
             }
         } catch (WorldOperationException operation) {
@@ -126,7 +126,7 @@ public final class TrashCommand extends BaseCommand {
             if (error == null) {
                 send(sender, "trash-purged", Map.of(
                         "id", purged.id(),
-                        "world", purged.worldName() == null ? "?" : purged.worldName()));
+                        "world", purged.worldName() == null ? messages.get("status-unknown") : purged.worldName()));
                 return;
             }
             Throwable root = rootCause(error);

@@ -14,7 +14,7 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>All lifecycle operations are asynchronous and complete exceptionally with
  * a {@link studio.vack.vworld.world.WorldOperationException} when the platform
- * cannot run them (for example Folia without the experimental bridge enabled).
+ * cannot run them (for example a Folia build the built-in bridge does not support).
  * Implementations added after 1.0.0 are default methods so existing consumers
  * keep compiling and linking.</p>
  *
@@ -59,7 +59,7 @@ public interface VWorldApi {
         return false;
     }
 
-    /** Whether a supported Folia world bridge is both available and enabled. */
+    /** Whether the built-in Folia world bridge is available on this server. */
     default boolean isFoliaBridgeEnabled() {
         return false;
     }

@@ -30,7 +30,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 
 /**
- * Experimental, version-locked Folia world bridge for Folia 26.1.2, 26.2 and 26.3.
+ * Version-locked Folia world bridge for Folia 26.1.2, 26.2 and 26.3.
  *
  * <p>Folia's public {@code CraftServer#createWorld}/{@code unloadWorld} methods
  * throw {@link UnsupportedOperationException}, so this bridge deliberately uses
@@ -114,11 +114,11 @@ public final class FoliaWorldBridge {
                                      boolean generateStructures, boolean mustCreate, VoidPlatform platform) {
         if (!isSupported()) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
-                    "Experimental Folia world bridge is only available on Folia 26.1.2, 26.2 and 26.3.");
+                    "Folia world bridge is only available on Folia 26.1.2, 26.2 and 26.3.");
         }
         if (environment == World.Environment.CUSTOM) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
-                    "Experimental Folia bridge does not know the custom dimension key for '" + name + "'.");
+                    "Folia bridge does not know the custom dimension key for '" + name + "'.");
         }
         try {
             return createOrLoadInternal(name, kind, environment, generateStructures, mustCreate, platform);
@@ -126,7 +126,7 @@ public final class FoliaWorldBridge {
             throw failure;
         } catch (Throwable failure) {
             throw new WorldOperationException(WorldOperationException.Code.INITIALIZATION_FAILED,
-                    "Experimental Folia world bridge failed for '" + name + "'.", unwrap(failure));
+                    "Folia world bridge failed for '" + name + "'.", unwrap(failure));
         }
     }
 
@@ -342,27 +342,30 @@ public final class FoliaWorldBridge {
     }
 
     /**
-     * Unloads a bridge-created world on the global region thread. Mirrors the
-     * sequencing Folia itself needs: optional region save and flush, mark regions
-     * non-schedulable, close the chunk source and entity manager, then remove the
-     * level from both CraftServer and MinecraftServer registries.
+     * Synchronous unload used only for rollbacks that do not need saving.
+     * Saving unloads must use {@link #unloadAsync(JavaPlugin, World, boolean)}:
+     * awaiting region saves on the global thread risks deadlocking the server.
      */
     public static boolean unload(JavaPlugin plugin, World world, boolean save) {
         if (!isSupported()) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
-                    "Experimental Folia world bridge is only available on Folia 26.1.2, 26.2 and 26.3.");
+                    "Folia world bridge is only available on Folia 26.1.2, 26.2 and 26.3.");
+        }
+        if (save) {
+            throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
+                    "A saving unload must use unloadAsync so the global region thread is never blocked.");
         }
         try {
-            return unloadInternal(plugin, world, save);
+            return unloadInternal(plugin, world);
         } catch (WorldOperationException failure) {
             throw failure;
         } catch (Throwable failure) {
             throw new WorldOperationException(WorldOperationException.Code.INITIALIZATION_FAILED,
-                    "Experimental Folia world unload failed for '" + world.getName() + "'.", unwrap(failure));
+                    "Folia world unload failed for '" + world.getName() + "'.", unwrap(failure));
         }
     }
 
-    static boolean unloadInternal(JavaPlugin plugin, World world, boolean save) throws Exception {
+    static boolean unloadInternal(JavaPlugin plugin, World world) throws Exception {
         Object craftServer = Bukkit.getServer();
         Object console = invoke(craftServer, "getServer");
         Object handle = invoke(world, "getHandle");
@@ -379,11 +382,80 @@ public final class FoliaWorldBridge {
             return false;
         }
 
-        if (save) {
-            saveWorld(plugin, world, handle);
-            saveLevelData(handle, world);
+        closeLevel(craftServer, console, handle, world, false);
+        return Bukkit.getWorld(world.getName()) == null;
+    }
+
+    /**
+     * Unloads a bridge-created world without ever blocking a tick thread:
+     * regions save on their own threads, the Moonrise flush runs on the async
+     * scheduler, and only the final close/remove step returns to the global
+     * region. Must be called from the global region thread.
+     */
+    public static CompletableFuture<Boolean> unloadAsync(JavaPlugin plugin, World world, boolean save) {
+        if (!isSupported()) {
+            return CompletableFuture.failedFuture(new WorldOperationException(
+                    WorldOperationException.Code.UNSUPPORTED,
+                    "Folia world bridge is only available on Folia 26.1.2, 26.2 and 26.3."));
+        }
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> beginUnloadAsync(plugin, world, save, result));
+        return result;
+    }
+
+    private static void beginUnloadAsync(JavaPlugin plugin, World world, boolean save,
+                                         CompletableFuture<Boolean> result) {
+        final Object craftServer;
+        final Object console;
+        final Object handle;
+        try {
+            craftServer = Bukkit.getServer();
+            console = invoke(craftServer, "getServer");
+            handle = invoke(world, "getHandle");
+
+            Object dimensionKey = invoke(handle, "dimension");
+            String dimensionId = String.valueOf(invoke(invoke(dimensionKey, "identifier"), "toString"));
+            if (dimensionId.equals("minecraft:overworld")) {
+                result.complete(false);
+                return;
+            }
+
+            org.bukkit.event.world.WorldUnloadEvent event = new org.bukkit.event.world.WorldUnloadEvent(world);
+            Bukkit.getPluginManager().callEvent(event);
+            if (event.isCancelled()) {
+                result.complete(false);
+                return;
+            }
+        } catch (Throwable failure) {
+            result.completeExceptionally(failedUnload(world, failure));
+            return;
         }
 
+        CompletableFuture<Void> saving = save
+                ? saveWorldAsync(plugin, world, handle)
+                        .thenCompose(ignored -> saveLevelDataAsync(plugin, handle, world))
+                : CompletableFuture.completedFuture(null);
+        saving.whenComplete((ignored, error) -> Bukkit.getGlobalRegionScheduler().run(plugin, closeTask -> {
+            try {
+                if (error != null) {
+                    throw unwrap(error);
+                }
+                closeLevel(craftServer, console, handle, world, save);
+                result.complete(Bukkit.getWorld(world.getName()) == null);
+            } catch (Throwable failure) {
+                result.completeExceptionally(failedUnload(world, failure));
+            }
+        }));
+    }
+
+    private static WorldOperationException failedUnload(World world, Throwable failure) {
+        return new WorldOperationException(WorldOperationException.Code.INITIALIZATION_FAILED,
+                "Folia world unload failed for '" + world.getName() + "'.", unwrap(failure));
+    }
+
+    /** Final unload steps; every call here must run on the global region thread. */
+    static void closeLevel(Object craftServer, Object console, Object handle, World world, boolean save)
+            throws Exception {
         markNonSchedulable(handle);
         Object chunkSource = invoke(handle, "getChunkSource");
         invoke(chunkSource, "close", false);
@@ -395,7 +467,6 @@ public final class FoliaWorldBridge {
         }
         invoke(console, "removeLevel", handle);
         markNonSchedulable(handle);
-        return Bukkit.getWorld(world.getName()) == null;
     }
 
     /** ChunkPos exposes x()/z() accessors on newer lines and public fields on older ones. */
@@ -407,59 +478,97 @@ public final class FoliaWorldBridge {
         }
     }
 
-    static void saveWorld(JavaPlugin plugin, World world, Object handle) throws Exception {
-        Object chunkSource = invoke(handle, "getChunkSource");
+    /**
+     * Saves every region of a bridge-created world without blocking the caller.
+     * Region saves run on their owning region threads and the Moonrise flush
+     * runs on the async scheduler; the returned future completes afterwards.
+     * Must be called from the global region thread.
+     */
+    static CompletableFuture<Void> saveWorldAsync(JavaPlugin plugin, World world, Object handle) {
         List<CompletableFuture<?>> futures = new ArrayList<>();
-        Object regioniser = field(handle, "regioniser");
-        invoke(regioniser, "computeForAllRegionsUnsynchronised", (Consumer<Object>) region -> {
-            CompletableFuture<Void> future = new CompletableFuture<>();
-            futures.add(future);
-            try {
-                Object center = invoke(region, "getCenterChunk");
-                if (center == null) {
-                    future.complete(null);
-                    return;
-                }
-                int x = chunkCoord(center, "x");
-                int z = chunkCoord(center, "z");
-                Bukkit.getRegionScheduler().run(plugin, world, x, z, task -> {
-                    try {
-                        invoke(chunkSource, "save", false);
+        final Object chunkSource;
+        try {
+            chunkSource = invoke(handle, "getChunkSource");
+            Object regioniser = field(handle, "regioniser");
+            invoke(regioniser, "computeForAllRegionsUnsynchronised", (Consumer<Object>) region -> {
+                CompletableFuture<Void> future = new CompletableFuture<>();
+                futures.add(future);
+                try {
+                    Object center = invoke(region, "getCenterChunk");
+                    if (center == null) {
                         future.complete(null);
-                    } catch (Throwable failure) {
-                        future.completeExceptionally(unwrap(failure));
+                        return;
                     }
-                });
-            } catch (Throwable failure) {
-                future.completeExceptionally(unwrap(failure));
-            }
-        });
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0])).join();
+                    int x = chunkCoord(center, "x");
+                    int z = chunkCoord(center, "z");
+                    Bukkit.getRegionScheduler().run(plugin, world, x, z, task -> {
+                        try {
+                            invoke(chunkSource, "save", false);
+                            future.complete(null);
+                        } catch (Throwable failure) {
+                            future.completeExceptionally(unwrap(failure));
+                        }
+                    });
+                } catch (Throwable failure) {
+                    future.completeExceptionally(unwrap(failure));
+                }
+            });
+        } catch (Throwable failure) {
+            return CompletableFuture.failedFuture(unwrap(failure));
+        }
 
         CompletableFuture<Void> flushed = new CompletableFuture<>();
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
-            try {
-                Class<?> io = clazz("ca.spottedleaf.moonrise.patches.chunk_system.io.MoonriseRegionFileIO");
-                invokeStatic(io, "flush", handle);
-                invokeStatic(io, "flushRegionStorages", handle);
-                flushed.complete(null);
-            } catch (Throwable failure) {
-                flushed.completeExceptionally(unwrap(failure));
-            }
-        });
-        flushed.join();
+        CompletableFuture.allOf(futures.toArray(new CompletableFuture<?>[0]))
+                .whenComplete((ignored, error) -> {
+                    if (error != null) {
+                        flushed.completeExceptionally(unwrap(error));
+                        return;
+                    }
+                    Bukkit.getAsyncScheduler().runNow(plugin, task -> {
+                        try {
+                            Class<?> io = clazz("ca.spottedleaf.moonrise.patches.chunk_system.io.MoonriseRegionFileIO");
+                            invokeStatic(io, "flush", handle);
+                            invokeStatic(io, "flushRegionStorages", handle);
+                            flushed.complete(null);
+                        } catch (Throwable failure) {
+                            flushed.completeExceptionally(unwrap(failure));
+                        }
+                    });
+                });
+        return flushed;
     }
 
-    static void saveLevelData(Object handle, World world) throws Exception {
-        Object chunkSource = invoke(handle, "getChunkSource");
-        Object storage = invoke(chunkSource, "getDataStorage");
-        Object type = staticField(clazz("io.papermc.paper.world.saveddata.PaperWorldPDC"), "TYPE");
-        Object pdc = invoke(storage, "computeIfAbsent", type);
-        invoke(pdc, "setFrom", world.getPersistentDataContainer());
-        Object scheduled = invoke(storage, "scheduleSave");
-        if (scheduled instanceof CompletableFuture<?> future) {
-            future.join();
-        }
+    /**
+     * Persists level data (the Paper PDC and every scheduled .dat save) on the
+     * global region thread and completes when the storage save finishes. The
+     * returned future never blocks the thread that starts it.
+     */
+    static CompletableFuture<Void> saveLevelDataAsync(JavaPlugin plugin, Object handle, World world) {
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            try {
+                Object chunkSource = invoke(handle, "getChunkSource");
+                Object storage = invoke(chunkSource, "getDataStorage");
+                Object type = staticField(clazz("io.papermc.paper.world.saveddata.PaperWorldPDC"), "TYPE");
+                Object pdc = invoke(storage, "computeIfAbsent", type);
+                invoke(pdc, "setFrom", world.getPersistentDataContainer());
+                Object scheduled = invoke(storage, "scheduleSave");
+                if (scheduled instanceof CompletableFuture<?> future) {
+                    future.whenComplete((ignored, error) -> {
+                        if (error != null) {
+                            result.completeExceptionally(unwrap(error));
+                        } else {
+                            result.complete(null);
+                        }
+                    });
+                } else {
+                    result.complete(null);
+                }
+            } catch (Throwable failure) {
+                result.completeExceptionally(unwrap(failure));
+            }
+        });
+        return result;
     }
 
     static void markNonSchedulable(Object handle) throws Exception {

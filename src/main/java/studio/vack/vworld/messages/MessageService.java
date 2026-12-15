@@ -201,6 +201,12 @@ public final class MessageService {
         return messages.getStringList("messages." + key);
     }
 
+    /** Raw configured text for one message key, falling back to the bundled default. */
+    public String get(String key) {
+        String value = messages.getString("messages." + key);
+        return value == null ? "" : value;
+    }
+
     /** Package-private so the substitution/colour ordering can be unit-tested without a server. */
     static String render(String text, Map<String, ?> placeholders) {
         return LegacyColors.translate(replace(text, placeholders));

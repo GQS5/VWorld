@@ -1,4 +1,16 @@
-# VWorld 1.2.3 - Build and verification status
+# VWorld 1.2.4 - Build and verification status
+
+## 1.2.4 status
+
+The 1.2.4 source changes are the fixes from the post-1.2.3 review: asynchronous Folia unloads (no `join` on a tick thread), consistent global-region handling of world-level data, entity-scheduler teleports, tracked and cancelled region tasks, case-insensitive world folder fallback, and status values moved to `messages.yml`.
+
+Verified for 1.2.4 so far:
+
+- `./gradlew clean test build` passes with 127 JUnit test methods and no warnings under `-Xlint:all`.
+- Paper 1.21.1 live startup, auto-load, portal toggles and the real tab completer.
+- Folia has **not** been re-run for 1.2.4; the matrix below is the last certified 1.2.3-and-earlier run and must be repeated because unload scheduling changed.
+
+The sections below describe the last fully certified build and are kept as the historical record.
 
 ## Current status
 

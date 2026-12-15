@@ -43,28 +43,26 @@ public final class InfoCommand extends BaseCommand {
                 values.put("world", record.name());
                 values.put("type", record.kind().name());
                 values.put("environment", record.environment().name());
-                values.put("loaded", "&cNo");
-                values.put("difficulty", "Unavailable");
-                values.put("x", "-");
-                values.put("y", "-");
-                values.put("z", "-");
+                values.put("loaded", messages.get("status-no"));
+                values.put("difficulty", messages.get("status-unavailable"));
+                values.put("x", messages.get("status-none"));
+                values.put("y", messages.get("status-none"));
+                values.put("z", messages.get("status-none"));
                 send(sender, "world-info", values);
                 return;
             }
-            scheduleOnWorld(sender, world, () -> {
-                String type = record == null ? "EXTERNAL" : record.kind().name();
-                Location spawn = world.getSpawnLocation();
-                Map<String, Object> values = new HashMap<>();
-                values.put("world", world.getName());
-                values.put("type", type);
-                values.put("environment", world.getEnvironment().name());
-                values.put("loaded", "&aYes");
-                values.put("difficulty", world.getDifficulty().name());
-                values.put("x", spawn.getBlockX());
-                values.put("y", spawn.getBlockY());
-                values.put("z", spawn.getBlockZ());
-                send(sender, "world-info", values);
-            });
+            String type = record == null ? messages.get("status-external") : record.kind().name();
+            Location spawn = world.getSpawnLocation();
+            Map<String, Object> values = new HashMap<>();
+            values.put("world", world.getName());
+            values.put("type", type);
+            values.put("environment", world.getEnvironment().name());
+            values.put("loaded", messages.get("status-yes"));
+            values.put("difficulty", world.getDifficulty().name());
+            values.put("x", spawn.getBlockX());
+            values.put("y", spawn.getBlockY());
+            values.put("z", spawn.getBlockZ());
+            send(sender, "world-info", values);
         });
     }
 }

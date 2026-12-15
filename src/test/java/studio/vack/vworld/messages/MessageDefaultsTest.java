@@ -30,5 +30,11 @@ class MessageDefaultsTest {
         assertEquals(bundled.getString("messages.world-imported"),
                 user.getString("messages.world-imported"));
         assertNotNull(user.getString("messages.world-delete-not-unloaded"));
+        // Status values are embedded into other messages by the commands.
+        assertNotNull(user.getString("messages.status-loaded"));
+        assertNotNull(user.getString("messages.status-unloaded"));
+        assertNotNull(user.getString("messages.status-yes"));
+        assertNotNull(user.getString("messages.status-no"));
+        assertNotNull(user.getString("messages.status-unknown"));
     }
 }

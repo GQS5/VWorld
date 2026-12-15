@@ -2,7 +2,7 @@
 
 ## Minimum supported line
 
-VWorld 1.2.3 is built against Paper API `1.21.1-R0.1-SNAPSHOT` and declares `api-version: '1.21.1'`. It is intended for Paper 1.21.1 and later. Java source and bytecode target 21.
+VWorld 1.2.4 is built against Paper API `1.21.1-R0.1-SNAPSHOT` and declares `api-version: '1.21.1'`. It is intended for Paper 1.21.1 and later. Java source and bytecode target 21.
 
 ## Why compile against 1.21.1?
 
@@ -45,6 +45,8 @@ Before calling a server version officially tested, perform a clean startup and e
 | Folia 26.3 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 30, JDK 25) |
 
 A version is not certified solely because the plugin loader accepts the JAR. Test world creation, restart auto-load, Void generation, GameRule enumeration, preset application, difficulty, spawn changes, import, delete, trash restore/purge, permissions, deep tab completion, portal gating, and safe unload on a disposable test server. The built-in bridge additionally requires a create/load/unload/restart cycle on the exact Folia build before production use.
+
+The matrix above records the last certified Folia runs. VWorld 1.2.4 changed the Folia unload scheduling (no blocking joins) and platform task handling, so those Folia entries must be re-run before 1.2.4 is considered Folia-certified.
 
 ## World storage layout
 

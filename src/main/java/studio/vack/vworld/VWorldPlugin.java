@@ -1,6 +1,5 @@
 package studio.vack.vworld;
 
-import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -30,7 +29,6 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
     private File presetsFile;
     private volatile YamlConfiguration presets = new YamlConfiguration();
     private volatile boolean presetsSupported = true;
-    private boolean foliaAutoLoadScheduled;
     /**
      * Portal gates are read from region threads on Folia, while config.yml is
      * only ever written from the global/server thread. These volatile copies
@@ -85,7 +83,6 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
             if (worldManager.isFoliaBridgeSupported()) {
                 getLogger().warning("Folia detected. VWorld's built-in world bridge is active for this verified build (supported builds: Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3). "
                         + "World create/load/unload use Folia-internal APIs and are not covered by the normal Paper support guarantee; test on a copy first.");
-                foliaAutoLoadScheduled = true;
                 getServer().getGlobalRegionScheduler().run(this, task -> worldManager.autoLoadManagedWorlds());
             } else {
                 getLogger().warning("Folia detected. World create/load/unload are disabled on this Folia version; the built-in bridge supports 1.21.4-1.21.11 and 26.1.2-26.3. World settings and GameRules remain available.");
@@ -102,9 +99,11 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         getServer().getServicesManager().unregisterAll(this);
         // Pending lifecycle retries, platform draws and trash deletions must not
-        // run against a disabled plugin. Cancellation is idempotent when the
-        // platform already cancels plugin tasks during disable. The region
-        // scheduler exposes no cancelTasks; the platform owns those tasks.
+        // run against a disabled plugin. Region tasks are tracked individually
+        // because the 1.21.1 scheduler API has no plugin-wide region cancel.
+        if (worldManager != null) {
+            worldManager.shutdown();
+        }
         getServer().getGlobalRegionScheduler().cancelTasks(this);
         getServer().getAsyncScheduler().cancelTasks(this);
         getLogger().info("VWorld disabled. World folders and generated chunks are not deleted.");
@@ -114,20 +113,7 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
     public void onWorldLoad(WorldLoadEvent event) {
         if (worldManager != null) {
             worldManager.noteWorldLoaded(event.getWorld());
-            // The bridge needs the main level to exist before it can rebuild
-            // managed dimensions, so auto-load is scheduled from its load event
-            // (the same phase Worlds-style bridges use) instead of onEnable.
-            if (!foliaAutoLoadScheduled && worldManager.isFoliaBridgeSupported()
-                    && isOverworld(event.getWorld())) {
-                foliaAutoLoadScheduled = true;
-                getServer().getGlobalRegionScheduler().run(this, task -> worldManager.autoLoadManagedWorlds());
-            }
         }
-    }
-
-    private static boolean isOverworld(org.bukkit.World world) {
-        return world.getKey().toString().equals("minecraft:overworld")
-                || (!Bukkit.getWorlds().isEmpty() && Bukkit.getWorlds().get(0).getUID().equals(world.getUID()));
     }
 
     @EventHandler

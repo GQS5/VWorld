@@ -57,13 +57,14 @@ public final class ListCommand extends BaseCommand {
             send(sender, "world-entry", Map.of(
                     "world", record.name(),
                     "type", record.kind().name(),
-                    "status", loadedNames.contains(record.name()) ? "&aLoaded" : "&eUnloaded"));
+                    "status", loadedNames.contains(record.name())
+                            ? messages.get("status-loaded") : messages.get("status-unloaded")));
         }
         for (String name : external) {
             send(sender, "world-entry", Map.of(
                     "world", name,
-                    "type", "EXTERNAL",
-                    "status", "&aLoaded"));
+                    "type", messages.get("status-external"),
+                    "status", messages.get("status-loaded")));
         }
     }
 }

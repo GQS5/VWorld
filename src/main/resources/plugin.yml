@@ -1,5 +1,5 @@
 ﻿name: VWorld
-version: '1.2.3'
+version: '1.2.4'
 main: studio.vack.vworld.VWorldPlugin
 description: Lightweight world management by VackStudio.
 author: VackStudio

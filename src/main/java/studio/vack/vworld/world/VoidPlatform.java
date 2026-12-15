@@ -78,7 +78,8 @@ public record VoidPlatform(boolean enabled, Material material, int y, int radius
      * when every platform block in it is still air: anything an operator built
      * over the platform area is left untouched.
      */
-    public void ensure(JavaPlugin plugin, World world) {
+    public void ensure(JavaPlugin plugin, World world,
+                       java.util.function.Consumer<io.papermc.paper.threadedregions.scheduler.ScheduledTask> taskTracker) {
         if (!enabled || y < world.getMinHeight() || y >= world.getMaxHeight()) {
             return;
         }
@@ -91,17 +92,21 @@ public record VoidPlatform(boolean enabled, Material material, int y, int radius
                 // RegionScheduler takes CHUNK coordinates, not block coordinates.
                 int targetChunkX = chunkX;
                 int targetChunkZ = chunkZ;
-                Bukkit.getRegionScheduler().run(plugin, world, targetChunkX, targetChunkZ, task -> {
-                    try {
-                        fillIfEmpty(world, targetChunkX, targetChunkZ);
-                    } catch (RuntimeException failure) {
-                        plugin.getLogger().log(java.util.logging.Level.WARNING,
-                                "Could not place the Void starter platform in chunk "
-                                        + targetChunkX + "," + targetChunkZ
-                                        + " of world '" + world.getName() + "'.",
-                                failure);
-                    }
-                });
+                io.papermc.paper.threadedregions.scheduler.ScheduledTask scheduled =
+                        Bukkit.getRegionScheduler().run(plugin, world, targetChunkX, targetChunkZ, task -> {
+                            try {
+                                fillIfEmpty(world, targetChunkX, targetChunkZ);
+                            } catch (RuntimeException failure) {
+                                plugin.getLogger().log(java.util.logging.Level.WARNING,
+                                        "Could not place the Void starter platform in chunk "
+                                                + targetChunkX + "," + targetChunkZ
+                                                + " of world '" + world.getName() + "'.",
+                                        failure);
+                            }
+                        });
+                if (taskTracker != null) {
+                    taskTracker.accept(scheduled);
+                }
             }
         }
     }
@@ -114,7 +119,8 @@ public record VoidPlatform(boolean enabled, Material material, int y, int radius
      * present, and every block between the platform and the spawn is air, so a
      * build is never bypassed.
      */
-    public void ensureSpawn(JavaPlugin plugin, World world) {
+    public void ensureSpawn(JavaPlugin plugin, World world,
+                            java.util.function.Consumer<io.papermc.paper.threadedregions.scheduler.ScheduledTask> taskTracker) {
         if (!enabled || y < world.getMinHeight() || y >= world.getMaxHeight()) {
             return;
         }
@@ -124,18 +130,22 @@ public record VoidPlatform(boolean enabled, Material material, int y, int radius
         }
         int chunkX = spawn.getBlockX() >> 4;
         int chunkZ = spawn.getBlockZ() >> 4;
-        Bukkit.getRegionScheduler().run(plugin, world, chunkX, chunkZ, task -> {
-            try {
-                lowerSpawnIfFloating(world);
-            } catch (RuntimeException failure) {
-                plugin.getLogger().log(java.util.logging.Level.WARNING,
-                        "Could not adjust the Void world spawn in '" + world.getName() + "'.", failure);
-            }
-        });
+        io.papermc.paper.threadedregions.scheduler.ScheduledTask scheduled =
+                Bukkit.getRegionScheduler().run(plugin, world, chunkX, chunkZ, task -> {
+                    try {
+                        lowerSpawnIfFloating(plugin, world, spawn, taskTracker);
+                    } catch (RuntimeException failure) {
+                        plugin.getLogger().log(java.util.logging.Level.WARNING,
+                                "Could not adjust the Void world spawn in '" + world.getName() + "'.", failure);
+                    }
+                });
+        if (taskTracker != null) {
+            taskTracker.accept(scheduled);
+        }
     }
 
-    private void lowerSpawnIfFloating(World world) {
-        Location spawn = world.getSpawnLocation();
+    private void lowerSpawnIfFloating(JavaPlugin plugin, World world, Location spawn,
+                                      java.util.function.Consumer<io.papermc.paper.threadedregions.scheduler.ScheduledTask> taskTracker) {
         int spawnX = spawn.getBlockX();
         int spawnZ = spawn.getBlockZ();
         int currentY = spawn.getBlockY();
@@ -151,7 +161,20 @@ public record VoidPlatform(boolean enabled, Material material, int y, int radius
                 return;
             }
         }
-        world.setSpawnLocation(spawnX, spawnY(), spawnZ, spawn.getYaw());
+        // The world spawn is level data owned by the global region, while the
+        // block checks above must run on the region owning the spawn chunk.
+        io.papermc.paper.threadedregions.scheduler.ScheduledTask scheduled =
+                Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+                    Location current = world.getSpawnLocation();
+                    if (current.getBlockY() <= spawnY()
+                            || !contains(current.getBlockX(), current.getBlockZ())) {
+                        return;
+                    }
+                    world.setSpawnLocation(current.getBlockX(), spawnY(), current.getBlockZ(), current.getYaw());
+                });
+        if (taskTracker != null) {
+            taskTracker.accept(scheduled);
+        }
     }
 
     private void fillIfEmpty(World world, int chunkX, int chunkZ) {

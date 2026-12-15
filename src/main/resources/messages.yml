@@ -136,6 +136,16 @@ messages:
     &7Loaded: {loaded}
     &7Difficulty: &f{difficulty}
     &7Spawn: &f{x}, {y}, {z}
+  # Small status values reused inside other messages. Edit them here instead
+  # of being stuck with English literals baked into the plugin.
+  status-loaded: '&aLoaded'
+  status-unloaded: '&eUnloaded'
+  status-external: 'EXTERNAL'
+  status-yes: '&aYes'
+  status-no: '&cNo'
+  status-unavailable: 'Unavailable'
+  status-none: '-'
+  status-unknown: '?'
   gamerule-list-header: '&#B15BFF&lGameRules for &f{world} &8| &7Page &f{page}&7/&f{pages}'
   gamerule-entry: '&8 - &f{rule} &7= &f{value} &8(&7{type}&8)'
   gamerule-updated: '&#3DFF7A&lUpdated &f{rule} &#3DFF7A&lto &f{value} &#3DFF7A&lin

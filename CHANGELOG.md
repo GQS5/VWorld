@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.4 - 2026-12-15
+
+### Fixed
+
+- Folia world unloading no longer blocks a tick thread: region saves, the Moonrise flush and level-data persistence run asynchronously, and only the final close/remove step returns to the global region. Saving unloads use the asynchronous path on every supported Folia line (the previous asynchronous path only covered 1.21.4-1.21.8).
+- Teleport commands and the public API hand player teleports to the target player's entity scheduler instead of a world region.
+- Region-scheduled starter-platform work is tracked and cancelled when the plugin is disabled.
+- World folders are resolved case-insensitively as a fallback, so a Folia 26.x world created as `MyWorld` (stored as `myworld`) can still be deleted or restored on case-sensitive file systems.
+- Status values embedded in messages (Loaded/Unloaded/Yes/No/Unavailable/EXTERNAL/?) come from `messages.yml` instead of hardcoded English.
+
+### Changed
+
+- World spawn, difficulty, GameRules and time are handled consistently as global-region data, while block-level work stays on the region that owns the blocks. Lowering a floating Void spawn now checks the blocks on the region thread and applies the spawn change on the global region thread.
+- Documentation that still described the Folia bridge as experimental or configurable was updated.
+
+### Notes
+
+- Paper 1.21.1 was re-tested live for this release. The Folia unload changes have not been re-run on Folia yet; Folia certification must repeat the bridge cycle before 1.2.4 is considered Folia-certified.
+
 ## 1.2.3 - Folia bridge is a core feature, threading and API hardening
 
 - The Folia world bridge is now a core part of VWorld on the Folia builds it supports (1.21.4-1.21.11 and 26.1.2-26.3). It is always active and cannot be disabled from `config.yml`; the `settings.experimental-folia-bridge` key was removed from the bundled configuration and is ignored if an older file still contains it. It remains inert on Paper and refused on every other Folia version.

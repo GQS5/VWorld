@@ -42,6 +42,9 @@ public final class WorldManager {
     /** Serialises trash mutations: the purge deletion can now run off the main thread. */
     private final java.util.concurrent.atomic.AtomicBoolean trashMutation =
             new java.util.concurrent.atomic.AtomicBoolean();
+    /** Region-scheduled platform tasks, cancelled when the plugin shuts down. */
+    private final Set<io.papermc.paper.threadedregions.scheduler.ScheduledTask> platformTasks =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile Boolean folia;
 
     public WorldManager(JavaPlugin plugin, WorldRegistry registry) {
@@ -118,7 +121,7 @@ public final class WorldManager {
                 : Folia12111WorldBridge.unload(plugin, world, save);
     }
 
-    /** Whether runtime world lifecycle is usable at all (Paper, or Folia via the experimental bridge). */
+    /** Whether runtime world lifecycle is usable at all (Paper, or Folia through the built-in bridge). */
     public boolean isLifecycleSupported() {
         return !isFolia() || isFoliaBridgeSupported();
     }
@@ -170,21 +173,48 @@ public final class WorldManager {
             return loaded.getWorldFolder().toPath().toAbsolutePath().normalize();
         }
         Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-        Path legacy = container.resolve(name).normalize();
-        if (legacy.startsWith(container) && !legacy.equals(container) && Files.isDirectory(legacy)) {
+        Path legacy = findDirectoryIgnoringCase(container, name);
+        if (legacy != null && legacy.startsWith(container) && !legacy.equals(container)) {
             return legacy;
         }
         World primary = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
         if (primary != null) {
             Path stem = modernDimensionStem(container, primary);
             if (stem != null) {
-                Path modern = stem.resolve("dimensions").resolve("minecraft").resolve(name).normalize();
-                if (Files.isDirectory(modern)) {
+                Path modern = findDirectoryIgnoringCase(
+                        stem.resolve("dimensions").resolve("minecraft"), name);
+                if (modern != null) {
                     return modern;
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * Resolves a direct child directory, falling back to a unique
+     * case-insensitive match. Folia lowercases dimension path names, so a world
+     * registered as {@code MyWorld} can live in {@code myworld} on a
+     * case-sensitive file system.
+     */
+    static Path findDirectoryIgnoringCase(Path parent, String name) {
+        if (parent == null || name == null || !Files.isDirectory(parent)) {
+            return null;
+        }
+        Path exact = parent.resolve(name);
+        if (Files.isDirectory(exact)) {
+            return exact;
+        }
+        List<Path> matches = new ArrayList<>();
+        try (var stream = Files.list(parent)) {
+            stream.filter(Files::isDirectory)
+                    .filter(path -> path.getFileName().toString().equalsIgnoreCase(name))
+                    .forEach(matches::add);
+        } catch (IOException exception) {
+            return null;
+        }
+        // Ambiguous names are rejected instead of guessing.
+        return matches.size() == 1 ? matches.get(0) : null;
     }
 
     /**
@@ -404,14 +434,17 @@ public final class WorldManager {
     }
 
     public CompletableFuture<Boolean> unloadWorldAsync(String name) {
-        if (isFoliaBridgeSupported() && !FoliaWorldBridge.isSupported() && !Folia12111WorldBridge.isVersion12111()) {
-            // Pre-1.21.11 Folia lines must not block the global thread joining
-            // per-region save futures; unload asynchronously instead.
+        if (isFoliaBridgeSupported()) {
+            // Every Folia unload saves its regions without blocking the global
+            // thread: joining region-save futures on a tick thread can deadlock.
             CompletableFuture<Boolean> outer = new CompletableFuture<>();
             Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
                 try {
                     World world = checkedWorldForUnload(name);
-                    Folia12111WorldBridge.unloadAsync(plugin, world, true).whenComplete((ok, error) -> {
+                    CompletableFuture<Boolean> unloading = FoliaWorldBridge.isSupported()
+                            ? FoliaWorldBridge.unloadAsync(plugin, world, true)
+                            : Folia12111WorldBridge.unloadAsync(plugin, world, true);
+                    unloading.whenComplete((ok, error) -> {
                         if (error != null) {
                             outer.completeExceptionally(error);
                         } else {
@@ -903,12 +936,24 @@ public final class WorldManager {
             return;
         }
         try {
-            platform.ensure(plugin, world);
-            platform.ensureSpawn(plugin, world);
+            platform.ensure(plugin, world, platformTasks::add);
+            platform.ensureSpawn(plugin, world, platformTasks::add);
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING,
                     "Could not schedule the Void starter platform for '" + world.getName() + "'.", failure);
         }
+    }
+
+    /**
+     * Cancels region-scheduled platform work. Region tasks have no plugin-wide
+     * cancel in the 1.21.1 scheduler API, so each one is tracked and cancelled
+     * individually; must be called before the plugin is disabled.
+     */
+    public void shutdown() {
+        for (io.papermc.paper.threadedregions.scheduler.ScheduledTask task : platformTasks) {
+            task.cancel();
+        }
+        platformTasks.clear();
     }
 
     private World checkedWorldForUnload(String name) {
@@ -1016,7 +1061,7 @@ public final class WorldManager {
                         "Runtime world creation/loading/unloading is not supported on this Folia version."));
                 return future;
             }
-            // The experimental bridge rebuilds a ServerLevel, so it must run on
+            // The bridge rebuilds a ServerLevel, so it must run on
             // Folia's global region thread (the console/command context).
             Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
                 if (future.isDone()) {

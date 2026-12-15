@@ -1,4 +1,4 @@
-# VWorld 1.2.3
+# VWorld 1.2.4
 
 [![Build](https://github.com/GQS5/VWorld/actions/workflows/build.yml/badge.svg)](https://github.com/GQS5/VWorld/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%2B-brightgreen)](https://papermc.io)
@@ -73,7 +73,7 @@ gradle clean test build
 Output:
 
 ```text
-build/libs/VWorld-1.2.3.jar
+build/libs/VWorld-1.2.4.jar
 ```
 
 Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
@@ -81,7 +81,7 @@ Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
 ## Installation
 
 1. Build VWorld.
-2. Put `VWorld-1.2.3.jar` into the server's `plugins/` folder.
+2. Put `VWorld-1.2.4.jar` into the server's `plugins/` folder.
 3. Start or restart the server.
 4. Use an operator account or grant `vworld.admin`.
 
@@ -328,7 +328,7 @@ All post-1.0.0 additions are default interface methods, so plugins compiled agai
 
 ## Release verification status
 
-This source project builds with the included Gradle wrapper and passes 123 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live through the bridge on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3.
+This source project builds with the included Gradle wrapper and passes 127 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live through the bridge on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3. The 1.2.4 threading and unload changes were re-tested on Paper 1.21.1 only; Folia must repeat the bridge cycle before 1.2.4 is certified for Folia.
 
 The 1.2.0 changes were verified live on Paper 1.21.1: the grouped command tree and all per-world actions (`difficulty`, `time`, `gamerule`, `spawn`, `preset`, `teleport`, `delete`), the 3×3 bedrock platform on new, restored and previously created Void worlds, a configurable platform block/radius/Y, evacuation of an occupied world on delete, trash restore by list number, purge, and world-name/action/nested tab completion at every depth. The same code was exercised through the public API and through console and player senders.
 

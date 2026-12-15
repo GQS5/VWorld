@@ -46,7 +46,7 @@ Full documentation ships in the jar's source README (`README.md` in the source a
 - [ ] Confirm license selection matches `LICENSE.txt`
 - [ ] Confirm versions/loaders above match the uploaded jar (`plugin.yml`: api-version 1.21.1, `folia-supported: true`)
 
-## Freeze rules for 1.2.3
+## Freeze rules for 1.2.4
 
 - This jar is frozen: no feature changes. Critical fixes only, released as 1.1.1+ with a fresh live test cycle.
 - Any Folia bridge change requires re-running the full create/load/unload/delete/restart cycle on every affected Folia build.

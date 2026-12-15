@@ -37,7 +37,7 @@ public final class SpawnCommand extends BaseCommand {
                 usage(sender, "/vworld world <world> spawn get");
                 return;
             }
-            scheduleRegionWorld(sender, worldName, world -> {
+            scheduleWorld(sender, worldName, world -> {
                 Location spawn = world.getSpawnLocation();
                 send(sender, "spawn-location", Map.of(
                         "world", world.getName(), "x", spawn.getBlockX(), "y", spawn.getBlockY(),
@@ -81,7 +81,7 @@ public final class SpawnCommand extends BaseCommand {
             return;
         }
 
-        scheduleRegionWorld(sender, worldName, world -> {
+        scheduleWorld(sender, worldName, world -> {
             Location applied = new Location(world, target.getX(), target.getY(), target.getZ(),
                     target.getYaw(), target.getPitch());
             if (world.setSpawnLocation(applied)) {

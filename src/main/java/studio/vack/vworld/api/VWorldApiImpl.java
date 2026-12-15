@@ -1,6 +1,7 @@
 package studio.vack.vworld.api;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import studio.vack.vworld.VWorldPlugin;
@@ -20,7 +21,7 @@ import java.util.logging.Level;
 /**
  * ServicesManager implementation of {@link VWorldApi}. Lifecycle calls delegate
  * to {@link WorldManager}'s asynchronous operations, so Folia scheduling and
- * the experimental bridge behave exactly as they do for commands.
+ * the built-in Folia bridge behave exactly as they do for commands.
  */
 public final class VWorldApiImpl implements VWorldApi {
 
@@ -210,28 +211,23 @@ public final class VWorldApiImpl implements VWorldApi {
             return CompletableFuture.completedFuture(false);
         }
         CompletableFuture<Boolean> result = new CompletableFuture<>();
-        // Resolve and read the spawn on the thread that owns them, then let
-        // teleportAsync load the destination chunk. This is safe from any
-        // caller thread on both Paper and Folia.
+        // The world and its spawn are global-region data; the teleport itself
+        // runs on the target player's entity scheduler.
         Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
             World world = worldManager.getLoadedWorld(worldName);
             if (world == null) {
                 result.complete(false);
                 return;
             }
-            try {
-                Bukkit.getRegionScheduler().run(plugin, world, 0, 0, regionTask ->
-                        player.teleportAsync(world.getSpawnLocation()).whenComplete((moved, error) -> {
-                            if (error != null) {
-                                result.completeExceptionally(error);
-                            } else {
-                                result.complete(Boolean.TRUE.equals(moved));
-                            }
-                        }));
-            } catch (RuntimeException failure) {
-                // The world may have unloaded between the two scheduler hops.
-                result.completeExceptionally(failure);
-            }
+            Location destination = world.getSpawnLocation();
+            player.getScheduler().run(plugin, entityTask ->
+                    player.teleportAsync(destination).whenComplete((moved, error) -> {
+                        if (error != null) {
+                            result.completeExceptionally(error);
+                        } else {
+                            result.complete(Boolean.TRUE.equals(moved));
+                        }
+                    }), () -> result.complete(false));
         });
         return result;
     }

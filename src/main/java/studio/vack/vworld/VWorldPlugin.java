@@ -31,11 +31,19 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
     private volatile YamlConfiguration presets = new YamlConfiguration();
     private volatile boolean presetsSupported = true;
     private boolean foliaAutoLoadScheduled;
+    /**
+     * Portal gates are read from region threads on Folia, while config.yml is
+     * only ever written from the global/server thread. These volatile copies
+     * keep the hot event path free of unsynchronised config reads.
+     */
+    private volatile boolean endPortalBlocked;
+    private volatile boolean netherPortalBlocked;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         ConfigMigrations.ensureVoidPlatform(this);
+        refreshPortalSettings();
         saveResourceIfMissing("messages.yml");
         saveResourceIfMissing("presets.yml");
         presetsFile = new File(getDataFolder(), "presets.yml");
@@ -62,21 +70,25 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
 
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getPluginManager().registerEvents(new PortalGate(this, messageService), this);
-        getServer().getServicesManager().register(
-                VWorldApi.class,
-                new VWorldApiImpl(worldManager, this, getPluginMeta().getVersion()),
-                this,
-                ServicePriority.Normal
-        );
+        if (getServer().getServicesManager().getRegistration(VWorldApi.class) == null) {
+            getServer().getServicesManager().register(
+                    VWorldApi.class,
+                    new VWorldApiImpl(worldManager, this, getPluginMeta().getVersion()),
+                    this,
+                    ServicePriority.Normal
+            );
+        } else {
+            getLogger().warning("Another plugin already registered the VWorld API service; keeping the existing provider.");
+        }
 
         if (worldManager.isFolia()) {
             if (worldManager.isFoliaBridgeSupported()) {
-                getLogger().warning("Folia detected. The EXPERIMENTAL VWorld world bridge is enabled by default for this verified build (settings.experimental-folia-bridge: false disables it; supported builds: Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3). "
+                getLogger().warning("Folia detected. VWorld's built-in world bridge is active for this verified build (supported builds: Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3). "
                         + "World create/load/unload use Folia-internal APIs and are not covered by the normal Paper support guarantee; test on a copy first.");
                 foliaAutoLoadScheduled = true;
                 getServer().getGlobalRegionScheduler().run(this, task -> worldManager.autoLoadManagedWorlds());
             } else {
-                getLogger().warning("Folia detected. World create/load/unload are disabled on this Folia version; the experimental bridge supports 1.21.4-1.21.11 and 26.1.2-26.3 (settings.experimental-folia-bridge). World settings and GameRules remain available.");
+                getLogger().warning("Folia detected. World create/load/unload are disabled on this Folia version; the built-in bridge supports 1.21.4-1.21.11 and 26.1.2-26.3. World settings and GameRules remain available.");
             }
         } else {
             getServer().getGlobalRegionScheduler().run(this, task -> worldManager.autoLoadManagedWorlds());
@@ -89,6 +101,12 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         getServer().getServicesManager().unregisterAll(this);
+        // Pending lifecycle retries, platform draws and trash deletions must not
+        // run against a disabled plugin. Cancellation is idempotent when the
+        // platform already cancels plugin tasks during disable. The region
+        // scheduler exposes no cancelTasks; the platform owns those tasks.
+        getServer().getGlobalRegionScheduler().cancelTasks(this);
+        getServer().getAsyncScheduler().cancelTasks(this);
         getLogger().info("VWorld disabled. World folders and generated chunks are not deleted.");
     }
 
@@ -127,6 +145,7 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
      */
     public boolean reloadVWorld() {
         reloadConfig();
+        refreshPortalSettings();
         messageService.reload();
         loadPresets();
         try {
@@ -189,6 +208,25 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
 
     public WorldManager getWorldManager() {
         return worldManager;
+    }
+
+    /** Whether End portal entry is blocked. Safe to read from any thread. */
+    public boolean isEndPortalBlocked() {
+        return endPortalBlocked;
+    }
+
+    /** Whether Nether portal entry is blocked. Safe to read from any thread. */
+    public boolean isNetherPortalBlocked() {
+        return netherPortalBlocked;
+    }
+
+    /**
+     * Republishes the portal gates from config.yml. Must run on the thread that
+     * owns config.yml (global region thread on Folia, main thread on Paper).
+     */
+    public void refreshPortalSettings() {
+        endPortalBlocked = getConfig().getBoolean(PortalGate.BLOCK_END_KEY, false);
+        netherPortalBlocked = getConfig().getBoolean(PortalGate.BLOCK_NETHER_KEY, false);
     }
 
     public MessageService getMessageService() {

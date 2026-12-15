@@ -131,12 +131,12 @@ public final class VWorldApiImpl implements VWorldApi {
 
     @Override
     public boolean isEndBlocked() {
-        return plugin.getConfig().getBoolean(PortalGate.BLOCK_END_KEY, false);
+        return plugin.isEndPortalBlocked();
     }
 
     @Override
     public boolean isNetherBlocked() {
-        return plugin.getConfig().getBoolean(PortalGate.BLOCK_NETHER_KEY, false);
+        return plugin.isNetherPortalBlocked();
     }
 
     @Override
@@ -159,6 +159,7 @@ public final class VWorldApiImpl implements VWorldApi {
             plugin.getLogger().log(Level.SEVERE, "Could not save config.yml after changing portal access via the API.", failure);
             throw new IllegalStateException("Could not persist portal setting to config.yml; previous value restored.", failure);
         }
+        plugin.refreshPortalSettings();
     }
 
     @Override
@@ -178,9 +179,29 @@ public final class VWorldApiImpl implements VWorldApi {
     }
 
     @Override
+    public CompletableFuture<Boolean> restoreTrashEntryAsync(String selector) {
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        // Restore reads the world map and writes worlds.yml, so it belongs on
+        // the server lifecycle thread, never on the caller's thread.
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            try {
+                result.complete(restoreTrashEntry(selector));
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        return result;
+    }
+
+    @Override
     public boolean purgeTrashEntry(String selector) {
         worldManager.purgeTrashEntry(selector);
         return true;
+    }
+
+    @Override
+    public CompletableFuture<Boolean> purgeTrashEntryAsync(String selector) {
+        return worldManager.purgeTrashEntryAsync(selector).thenApply(entry -> true);
     }
 
     @Override

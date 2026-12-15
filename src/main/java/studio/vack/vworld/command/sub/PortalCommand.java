@@ -40,7 +40,7 @@ public final class PortalCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length == 2 && args[1].equalsIgnoreCase("status")) {
-            sendStatus(sender);
+            scheduleGlobal(sender, () -> sendStatus(sender));
             return;
         }
         if (args.length != 3) {
@@ -57,7 +57,8 @@ public final class PortalCommand extends BaseCommand {
             usage(sender, "/vworld portal <end|nether|both|status> [open|close]");
             return;
         }
-        apply(sender, target, action.equals("open"));
+        // config.yml is global state: mutate it only on the global region thread.
+        scheduleGlobal(sender, () -> apply(sender, target, action.equals("open")));
     }
 
     private void apply(CommandSender sender, String target, boolean open) {
@@ -84,6 +85,7 @@ public final class PortalCommand extends BaseCommand {
             send(sender, "portal-save-failed");
             return;
         }
+        plugin.refreshPortalSettings();
         send(sender, "portal-updated", Map.of(
                 "portal", display(target),
                 "state", open ? "open" : "closed"));

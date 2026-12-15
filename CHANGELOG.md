@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.3 - Folia bridge is a core feature, threading and API hardening
+
+- The Folia world bridge is now a core part of VWorld on the Folia builds it supports (1.21.4-1.21.11 and 26.1.2-26.3). It is always active and cannot be disabled from `config.yml`; the `settings.experimental-folia-bridge` key was removed from the bundled configuration and is ignored if an older file still contains it. It remains inert on Paper and refused on every other Folia version.
+- `/vworld import` now uses the scheduled asynchronous import path instead of touching the live world map and `worlds.yml` on the command thread.
+- Tab completion no longer reads the world map, the trash directory or the player list on every keystroke: those snapshots are built on the server thread and refreshed on the global region thread with a short TTL.
+- Portal access changes now mutate `config.yml` only on the global region thread, and the portal events read volatile cached flags instead of the shared configuration object from region threads.
+- Delete joins the same trash guard as restore and purge, so a concurrent purge can no longer delete a world between its folder move and its metadata write.
+- Public API: added `restoreTrashEntryAsync` and `purgeTrashEntryAsync` default methods; VWorld schedules restore on the lifecycle thread and runs purge on the async scheduler.
+- `ConfigEditor` only edits the requested key inside `settings:`, never a same-named key in another section.
+- A completely unparsable `messages.yml` is now left untouched (bundled defaults are served in memory) instead of being rewritten from defaults.
+- A preset rollback that cannot restore an unreadable previous value now reports an incomplete rollback instead of claiming success.
+- Pending global and async tasks are cancelled when the plugin is disabled.
+- The VWorld API service is only registered when no other plugin already provides it.
+
 ## 1.2.2 - Folia bridge enabled by default
 
 - The experimental Folia world bridge is now enabled by default on the Folia builds it supports (1.21.4-1.21.11 and 26.1.2-26.3). Create/load/unload/import/delete and restart auto-load work out of the box there, with no configuration change. `settings.experimental-folia-bridge: false` keeps the previous opt-out behavior, and the bridge remains inert on Paper and refused on every other Folia version.

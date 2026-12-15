@@ -6,13 +6,13 @@
 - **Summary (short):** Lightweight world management for Paper and Folia — create, load, unload, teleport, presets, portal gates, trash/restore, and a public API.
 - **Loaders:** Paper, Folia
 - **Game versions (Paper):** 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.4
-- **Game versions (experimental Folia bridge):** 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3
+- **Game versions (Folia bridge):** 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3
 - **Dependencies:** none required
 - **License:** TODO — matches `LICENSE.txt` (proprietary, all rights reserved) unless the project license is changed before upload. Decide first; changing later is messy.
 
 ## Description (paste-ready)
 
-**VWorld** is a lightweight, dependency-free world manager for Paper-based servers, with Folia support for world settings, portal gating, and an opt-in experimental world-lifecycle bridge.
+**VWorld** is a lightweight, dependency-free world manager for Paper-based servers, with Folia support for world settings, portal gating, and a built-in world-lifecycle bridge.
 
 ### Highlights
 
@@ -28,16 +28,9 @@
 - Strict registry persistence: versioned schema gates, atomic writes, corrupt-file backups, and rollback on failed writes.
 - Public ServicesManager API for other plugins: create/load/unload/import/delete, teleport, world info snapshots, trash, portal toggles, and lifecycle/bridge flags.
 
-### Folia note (please read before enabling the bridge)
+### Folia note
 
-Folia's public world lifecycle API currently throws `UnsupportedOperationException`. VWorld therefore disables create/load/unload on Folia by default. On the exact builds listed above you may opt in with:
-
-```yaml
-settings:
-  experimental-folia-bridge: true
-```
-
-The bridge rebuilds worlds through Folia-internal APIs by reflection. It is **experimental**, version-locked, and must be retested after every Folia update. Paper remains the fully supported lifecycle platform.
+Folia's public world lifecycle API currently throws `UnsupportedOperationException`. VWorld includes a built-in bridge that rebuilds worlds through Folia-internal APIs by reflection. It is always active on the exact builds listed above, version-locked, and part of the plugin (it cannot be disabled from `config.yml`); it must be retested after every Folia update. Paper remains the fully supported lifecycle platform.
 
 ### Commands
 
@@ -53,7 +46,7 @@ Full documentation ships in the jar's source README (`README.md` in the source a
 - [ ] Confirm license selection matches `LICENSE.txt`
 - [ ] Confirm versions/loaders above match the uploaded jar (`plugin.yml`: api-version 1.21.1, `folia-supported: true`)
 
-## Freeze rules for 1.2.2
+## Freeze rules for 1.2.3
 
 - This jar is frozen: no feature changes. Critical fixes only, released as 1.1.1+ with a fresh live test cycle.
 - Any Folia bridge change requires re-running the full create/load/unload/delete/restart cycle on every affected Folia build.

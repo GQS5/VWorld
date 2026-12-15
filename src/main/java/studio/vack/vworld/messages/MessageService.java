@@ -40,6 +40,19 @@ public final class MessageService {
 
         YamlConfiguration bundled = loadBundled();
         YamlConfiguration loaded = YamlConfiguration.loadConfiguration(file);
+        if (file.exists() && file.length() > 0 && loaded.getKeys(false).isEmpty()) {
+            // A completely unparsable file must not be replaced by defaults:
+            // the operator's text may just have a syntax error. Keep the file,
+            // serve the bundled defaults in memory, and let them fix it.
+            plugin.getLogger().severe("messages.yml could not be parsed and was left untouched. "
+                    + "Fix its YAML (or restore a backup) to customise messages; bundled defaults are used meanwhile.");
+            if (bundled != null) {
+                loaded.setDefaults(bundled);
+                loaded.options().copyDefaults(true);
+            }
+            messages = loaded;
+            return;
+        }
         boolean dirty = false;
         boolean postponed = false;
 

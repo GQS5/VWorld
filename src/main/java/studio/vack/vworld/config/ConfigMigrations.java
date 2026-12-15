@@ -37,7 +37,7 @@ public final class ConfigMigrations {
             String updated = apply(raw);
             if (!updated.equals(raw)) {
                 writeAtomically(path, updated);
-                plugin.getLogger().info("config.yml gained the settings.void-platform defaults.");
+                plugin.getLogger().info("config.yml was migrated to the current defaults.");
             }
         } catch (IOException failure) {
             plugin.getLogger().log(Level.WARNING,
@@ -63,41 +63,73 @@ public final class ConfigMigrations {
 
     /** Pure part of the migration, exposed for tests. */
     public static String apply(String raw) {
-        String[] lines = raw.split("\r?\n", -1);
-        for (String line : lines) {
-            if (PLATFORM.matcher(line).matches()) {
-                return raw;
-            }
-        }
         String newline = raw.contains("\r\n") ? "\r\n" : "\n";
         boolean trailingNewline = raw.endsWith("\n");
-        List<String> updated = new ArrayList<>(List.of(lines));
+        List<String> updated = new ArrayList<>(List.of(raw.split("\r?\n", -1)));
         if (trailingNewline && !updated.isEmpty() && updated.get(updated.size() - 1).isEmpty()) {
             updated.remove(updated.size() - 1);
         }
-        int insertAt = -1;
-        for (int index = 0; index < updated.size(); index++) {
-            if (SETTINGS.matcher(updated.get(index)).matches()) {
-                insertAt = index + 1;
-                break;
+
+        // The Folia bridge is now a core feature: drop the old toggle and the
+        // bundled comment block that documented it. Unrelated comments stay.
+        for (int index = 0; index < updated.size(); ) {
+            if (updated.get(index).matches("^\\s*experimental-folia-bridge\\s*:.*$")) {
+                int start = index;
+                while (start > 0 && updated.get(start - 1).trim().startsWith("#")) {
+                    start--;
+                }
+                boolean bridgeBlock = false;
+                for (int line = start; line < index; line++) {
+                    if (isBridgeComment(updated.get(line))) {
+                        bridgeBlock = true;
+                        break;
+                    }
+                }
+                updated.subList(bridgeBlock ? start : index, index + 1).clear();
+                index = bridgeBlock ? start : index;
+            } else {
+                index++;
             }
         }
-        if (insertAt < 0) {
-            updated.add("settings:");
-            insertAt = updated.size();
+
+        boolean platformPresent = updated.stream().anyMatch(line -> PLATFORM.matcher(line).matches());
+        if (!platformPresent) {
+            int insertAt = -1;
+            for (int index = 0; index < updated.size(); index++) {
+                if (SETTINGS.matcher(updated.get(index)).matches()) {
+                    insertAt = index + 1;
+                    break;
+                }
+            }
+            if (insertAt < 0) {
+                updated.add("settings:");
+                insertAt = updated.size();
+            }
+            updated.addAll(insertAt, List.of(
+                    "  # Starter platform placed at 0,<y>,0 in every Void world so players",
+                    "  # never fall into the void. radius 1 means 3x3 (radius 3 is 7x7, max 7).",
+                    "  # Existing Void worlds get it when they load, but only when that area",
+                    "  # is still empty. Set enabled: false for a completely empty world.",
+                    "  void-platform:",
+                    "    enabled: true",
+                    "    block: BEDROCK",
+                    "    y: 59",
+                    "    radius: 1"));
         }
-        List<String> block = List.of(
-                "  # Starter platform placed at 0,<y>,0 in every Void world so players",
-                "  # never fall into the void. radius 1 means 3x3 (radius 3 is 7x7, max 7).",
-                "  # Existing Void worlds get it when they load, but only when that area",
-                "  # is still empty. Set enabled: false for a completely empty world.",
-                "  void-platform:",
-                "    enabled: true",
-                "    block: BEDROCK",
-                "    y: 59",
-                "    radius: 1");
-        updated.addAll(insertAt, block);
         String joined = String.join(newline, updated);
         return trailingNewline ? joined + newline : joined;
+    }
+
+    /** A comment line that belongs to the removed Folia bridge setting. */
+    private static boolean isBridgeComment(String line) {
+        String trimmed = line.trim();
+        if (!trimmed.startsWith("#")) {
+            return false;
+        }
+        String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("experimental-folia-bridge")
+                || lower.contains("folia-internal")
+                || lower.contains("opt-in")
+                || (lower.contains("experimental") && lower.contains("folia"));
     }
 }

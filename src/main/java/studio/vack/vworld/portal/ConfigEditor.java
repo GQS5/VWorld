@@ -38,33 +38,44 @@ public final class ConfigEditor {
 
         Pattern existing = Pattern.compile(
                 "^(\\s*" + Pattern.quote(key) + "\\s*:\\s*)([^#\\r\\n]*?)((?:\\s+#.*)?)$");
-        boolean replaced = false;
+        Pattern topLevel = Pattern.compile("^[^\\s#][^:]*:.*$");
+        int settingsStart = -1;
+        int settingsEnd = lines.length;
         for (int index = 0; index < lines.length; index++) {
-            Matcher matcher = existing.matcher(lines[index]);
-            if (!matcher.matches()) {
-                continue;
+            if (settingsStart < 0) {
+                if (lines[index].matches("^settings\\s*:\\s*(#.*)?$")) {
+                    settingsStart = index;
+                }
+            } else if (topLevel.matcher(lines[index]).matches()) {
+                settingsEnd = index;
+                break;
             }
-            String comment = matcher.group(3);
-            if (comment.isEmpty()) {
-                lines[index] = matcher.group(1) + value;
-            } else {
-                String trimmed = comment.stripLeading();
-                lines[index] = matcher.group(1) + value + " " + trimmed;
+        }
+        boolean replaced = false;
+        if (settingsStart >= 0) {
+            // Only the settings section is edited: a same-named key elsewhere
+            // in config.yml must never be touched.
+            for (int index = settingsStart + 1; index < settingsEnd; index++) {
+                Matcher matcher = existing.matcher(lines[index]);
+                if (!matcher.matches()) {
+                    continue;
+                }
+                String comment = matcher.group(3);
+                if (comment.isEmpty()) {
+                    lines[index] = matcher.group(1) + value;
+                } else {
+                    String trimmed = comment.stripLeading();
+                    lines[index] = matcher.group(1) + value + " " + trimmed;
+                }
+                replaced = true;
             }
-            replaced = true;
         }
         if (replaced) {
             return join(lines, newline, trailingNewline);
         }
 
         String indent = "  ";
-        int settingsIndex = -1;
-        for (int index = 0; index < lines.length; index++) {
-            if (lines[index].matches("^settings\\s*:\\s*(#.*)?$")) {
-                settingsIndex = index;
-                break;
-            }
-        }
+        int settingsIndex = settingsStart;
         String addition = indent + key + ": " + value;
         if (settingsIndex >= 0) {
             String[] expanded = new String[lines.length + 1];

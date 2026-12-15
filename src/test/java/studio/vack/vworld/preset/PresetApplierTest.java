@@ -87,6 +87,24 @@ class PresetApplierTest {
         assertEquals(Boolean.FALSE, access.values.get(SECOND));
     }
 
+    @Test
+    void reportsIncompleteRollbackWhenAPreviousValueWasUnreadable() {
+        FakeAccess access = new FakeAccess();
+        // FIRST has no readable previous value; SECOND is rejected.
+        access.values.put(SECOND, Boolean.TRUE);
+        access.reject.add(SECOND);
+        Map<GameRule<?>, Object> updates = new LinkedHashMap<>();
+        updates.put(FIRST, Boolean.TRUE);
+        updates.put(SECOND, Boolean.FALSE);
+
+        PresetApplier.ApplyException failure = assertThrows(PresetApplier.ApplyException.class,
+                () -> PresetApplier.apply(updates, Difficulty.HARD, access));
+
+        assertFalse(failure.isRollbackComplete(),
+                "an unreadable previous value cannot be proven restored");
+        assertEquals(Boolean.TRUE, access.values.get(FIRST), "the written rule keeps its new value");
+    }
+
     private static Map<GameRule<?>, Object> updates() {
         Map<GameRule<?>, Object> updates = new LinkedHashMap<>();
         updates.put(FIRST, Boolean.TRUE);

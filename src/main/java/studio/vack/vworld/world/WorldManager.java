@@ -37,6 +37,8 @@ public final class WorldManager {
     private final WorldRegistry registry;
     private final TrashStore trashStore;
     private final Set<String> loadedWorldNames = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
+    /** Cached first world name so tab completion never touches the live world map. */
+    private volatile String primaryWorldName;
     /** Serialises trash mutations: the purge deletion can now run off the main thread. */
     private final java.util.concurrent.atomic.AtomicBoolean trashMutation =
             new java.util.concurrent.atomic.AtomicBoolean();
@@ -47,6 +49,17 @@ public final class WorldManager {
         this.registry = registry;
         this.trashStore = new TrashStore(plugin.getDataFolder().toPath().resolve("trash"));
         Bukkit.getWorlds().forEach(world -> loadedWorldNames.add(world.getName()));
+        this.primaryWorldName = primaryWorldNameFromServer();
+    }
+
+    /** Name of the server's first world, cached on the server thread. */
+    public String getPrimaryWorldName() {
+        return primaryWorldName;
+    }
+
+    private static String primaryWorldNameFromServer() {
+        List<World> worlds = Bukkit.getWorlds();
+        return worlds.isEmpty() ? null : worlds.get(0).getName();
     }
 
     public boolean isFolia() {
@@ -82,13 +95,13 @@ public final class WorldManager {
     }
 
     /**
-     * Whether the experimental reflective Folia 26.1.2 bridge may be used. It is
-     * opt-in through configuration because it relies on server-internal classes
-     * that Folia's public API deliberately does not expose.
+     * Whether the built-in reflective Folia bridge may be used. It is a core
+     * part of VWorld on Folia because Folia's public API deliberately does not
+     * expose a world lifecycle; it is version-locked to the builds the bridge
+     * has been verified against and cannot be disabled from configuration.
      */
     public boolean isFoliaBridgeSupported() {
         return isFolia()
-                && plugin.getConfig().getBoolean("settings.experimental-folia-bridge", true)
                 && (FoliaWorldBridge.isSupported() || Folia12111WorldBridge.isSupported());
     }
 
@@ -348,9 +361,20 @@ public final class WorldManager {
         });
     }
 
-    /** Runs on the lifecycle thread: moves the folder to the trash and unregisters the world. */
+    /**
+     * Runs on the lifecycle thread: moves the folder to the trash and
+     * unregisters the world. Delete joins the same trash guard as restore and
+     * purge, so an in-flight purge can never delete a world between the folder
+     * move and the metadata write. The guard is only held briefly; if it is
+     * busy, the delete is retried on the next ticks instead of blocking.
+     */
     private void finishDelete(String name, CompletableFuture<DeleteOutcome> future, int evicted) {
         if (future.isDone()) {
+            return;
+        }
+        if (!trashMutation.compareAndSet(false, true)) {
+            Bukkit.getGlobalRegionScheduler().runDelayed(plugin,
+                    task -> finishDelete(name, future, evicted), 2L);
             return;
         }
         try {
@@ -358,6 +382,8 @@ public final class WorldManager {
             future.complete(new DeleteOutcome(evicted, trash));
         } catch (Throwable failure) {
             future.completeExceptionally(failure);
+        } finally {
+            trashMutation.set(false);
         }
     }
 

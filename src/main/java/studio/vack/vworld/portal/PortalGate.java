@@ -54,8 +54,8 @@ public final class PortalGate implements Listener {
         String key = blockMessageKey(
                 event.getCause(),
                 from == null ? null : from.getEnvironment(),
-                plugin.getConfig().getBoolean(BLOCK_END_KEY, false),
-                plugin.getConfig().getBoolean(BLOCK_NETHER_KEY, false));
+                plugin.isEndPortalBlocked(),
+                plugin.isNetherPortalBlocked());
         if (key == null) {
             return;
         }
@@ -78,7 +78,7 @@ public final class PortalGate implements Listener {
         if (block == null || block.getType() != Material.END_PORTAL_FRAME) {
             return;
         }
-        if (!plugin.getConfig().getBoolean(BLOCK_END_KEY, false)) {
+        if (!plugin.isEndPortalBlocked()) {
             return;
         }
         Player player = event.getPlayer();

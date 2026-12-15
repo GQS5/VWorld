@@ -2,7 +2,7 @@
 
 ## Minimum supported line
 
-VWorld 1.2.2 is built against Paper API `1.21.1-R0.1-SNAPSHOT` and declares `api-version: '1.21.1'`. It is intended for Paper 1.21.1 and later. Java source and bytecode target 21.
+VWorld 1.2.3 is built against Paper API `1.21.1-R0.1-SNAPSHOT` and declares `api-version: '1.21.1'`. It is intended for Paper 1.21.1 and later. Java source and bytecode target 21.
 
 ## Why compile against 1.21.1?
 
@@ -19,7 +19,7 @@ Compiling against the oldest supported API avoids linking the plugin against met
 - Keep portal gating free of any world-lifecycle call, so the same implementation is safe on Paper and Folia.
 - Keep trash restore/purge behind validated filesystem roots: original paths must resolve inside the world container, purge targets must be direct trash children, and neither operation loads a world.
 - Gate tab completion by the same permission and platform rules as execution at every argument depth; read-capable mixed commands still complete their read actions, lifecycle roots are hidden where unsupported, and GameRule pages/values come from the live registry snapshot.
-- Keep the experimental Folia bridge reflective and version-locked: it compiles only against the Bukkit API, activates solely on the verified Folia builds (1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3; two adapters) with `settings.experimental-folia-bridge: true`, refuses custom environments, and must be revalidated after every Folia update.
+- Keep the Folia bridge reflective and version-locked: it compiles only against the Bukkit API, activates solely on the verified Folia builds (1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3; two adapters) as a built-in feature that cannot be disabled from configuration, refuses custom environments, and must be revalidated after every Folia update.
 - Grow the public API only through default methods so existing consumers keep linking; lifecycle futures must mirror command scheduling and failure codes.
 - Keep the plugin's API floor at 1.21.1 unless a deliberate breaking minimum-version change is approved.
 
@@ -35,16 +35,16 @@ Before calling a server version officially tested, perform a clean startup and e
 | Paper 1.21.11 | Full | Live-tested (build 132, JDK 21) |
 | Paper 26.1.2 | Full | Live-tested (build 74, JDK 25) |
 | Paper 26.4 | Full | Live-tested (build 64, JDK 25) |
-| Folia 26.1.2 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 8, JDK 25) |
-| Folia 1.21.11 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 14, JDK 21) |
-| Folia 1.21.8 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 6, JDK 21) |
-| Folia 1.21.6 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 6, JDK 21) |
-| Folia 1.21.5 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 12, JDK 21) |
-| Folia 1.21.4 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 6, JDK 21) |
-| Folia 26.2 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 7, JDK 25) |
-| Folia 26.3 | Limited settings support; lifecycle disabled by default; experimental bridge opt-in | Live-tested (build 30, JDK 25) |
+| Folia 26.1.2 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 8, JDK 25) |
+| Folia 1.21.11 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 14, JDK 21) |
+| Folia 1.21.8 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 6, JDK 21) |
+| Folia 1.21.6 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 6, JDK 21) |
+| Folia 1.21.5 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 12, JDK 21) |
+| Folia 1.21.4 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 6, JDK 21) |
+| Folia 26.2 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 7, JDK 25) |
+| Folia 26.3 | Limited settings support; built-in bridge active for world lifecycle | Live-tested (build 30, JDK 25) |
 
-A version is not certified solely because the plugin loader accepts the JAR. Test world creation, restart auto-load, Void generation, GameRule enumeration, preset application, difficulty, spawn changes, import, delete, trash restore/purge, permissions, deep tab completion, portal gating, and safe unload on a disposable test server. The experimental bridge additionally requires a create/load/unload/restart cycle on the exact Folia build before production use.
+A version is not certified solely because the plugin loader accepts the JAR. Test world creation, restart auto-load, Void generation, GameRule enumeration, preset application, difficulty, spawn changes, import, delete, trash restore/purge, permissions, deep tab completion, portal gating, and safe unload on a disposable test server. The built-in bridge additionally requires a create/load/unload/restart cycle on the exact Folia build before production use.
 
 ## World storage layout
 

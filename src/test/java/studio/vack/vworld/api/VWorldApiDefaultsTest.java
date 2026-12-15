@@ -72,6 +72,59 @@ class VWorldApiDefaultsTest {
     }
 
     @Test
+    void asyncTrashDefaultsDelegateToTheSynchronousMethod() {
+        CompletionException restoreFailure = assertThrows(CompletionException.class,
+                () -> LEGACY.restoreTrashEntryAsync("x").join());
+        assertTrue(restoreFailure.getCause() instanceof UnsupportedOperationException);
+        CompletionException purgeFailure = assertThrows(CompletionException.class,
+                () -> LEGACY.purgeTrashEntryAsync("x").join());
+        assertTrue(purgeFailure.getCause() instanceof UnsupportedOperationException);
+    }
+
+    @Test
+    void asyncTrashDefaultsReturnTheSynchronousResult() {
+        VWorldApi restoring = new VWorldApi() {
+            @Override
+            public String getVersion() {
+                return "sync-only";
+            }
+
+            @Override
+            public Set<String> getManagedWorldNames() {
+                return Set.of();
+            }
+
+            @Override
+            public boolean isManaged(String worldName) {
+                return false;
+            }
+
+            @Override
+            public java.util.concurrent.CompletableFuture<World> createWorld(String worldName, WorldKind kind) {
+                return java.util.concurrent.CompletableFuture.completedFuture(null);
+            }
+
+            @Override
+            public java.util.concurrent.CompletableFuture<World> createVoidWorld(String worldName) {
+                return createWorld(worldName, WorldKind.VOID);
+            }
+
+            @Override
+            public java.util.concurrent.CompletableFuture<World> createNormalWorld(String worldName) {
+                return createWorld(worldName, WorldKind.NORMAL);
+            }
+
+            @Override
+            public boolean restoreTrashEntry(String selector) {
+                return "kept".equals(selector);
+            }
+        };
+
+        assertTrue(restoring.restoreTrashEntryAsync("kept").join());
+        assertFalse(restoring.restoreTrashEntryAsync("other").join());
+    }
+
+    @Test
     void worldInfoCarriesSnapshotFields() {
         WorldInfo info = new WorldInfo("spawn", WorldKind.VOID, World.Environment.NORMAL,
                 true, true, false, null, null);

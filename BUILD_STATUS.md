@@ -1,11 +1,11 @@
-# VWorld 1.2.2 - Build and verification status
+# VWorld 1.2.3 - Build and verification status
 
 ## Current status
 
 Built, unit-tested, and live-tested. The source in this package compiles without manual edits and produces:
 
 ```text
-build/libs/VWorld-1.2.2.jar
+build/libs/VWorld-1.2.3.jar
 ```
 
 ## Verification performed
@@ -13,7 +13,8 @@ build/libs/VWorld-1.2.2.jar
 ### Unit tests
 
 - `./gradlew clean test build` (Gradle 8.14.3, JDK 21) completed successfully.
-- 117 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
+- 123 JUnit test methods passed with 0 failures, 0 errors, and 0 skipped tests, confirmed with `--rerun-tasks` so no result came from the build cache.
+- 1.2.3 hardens the Folia bridge as a core feature (no config toggle), the import command's threading, tab-completion snapshots, portal config threading, trash serialisation, async API restore/purge, and atomic message/config handling.
 - 1.2.1 fixes the audit findings: Folia region coordinates for the platform, floating spawn on upgraded Void worlds, one shared threaded delete for command and API, case-insensitive world-name snapshots, async trash purge, whole-component Folia version matching, atomic config/message writes, and messages v8.
 
 Suite coverage highlights:
@@ -26,16 +27,16 @@ Suite coverage highlights:
 | Message rendering and placeholder handling | `MessageServiceTest` (5) |
 | Bundled defaults resolve newly added keys | `MessageDefaultsTest` (1) |
 | Preset schema gate | `PresetSchemaTest` (4) |
-| Preset apply + applied-only reverse rollback | `PresetApplierTest` (4) |
+| Preset apply + applied-only reverse rollback | `PresetApplierTest` (5) |
 | Permission-aware tab completion matrix | `TabSuggestionsTest` (17) |
 | Portal entry/exit rules, gateway handling, bypass | `PortalGateTest` (6) |
-| Comment-preserving `config.yml` edits | `ConfigEditorTest` (8) |
-| Comment-preserving `void-platform` config upgrade | `ConfigMigrationsTest` (4) |
+| Comment-preserving `config.yml` edits | `ConfigEditorTest` (10) |
+| Comment-preserving `void-platform` config upgrade | `ConfigMigrationsTest` (5) |
 | `world <world> <action>` argument rewriting | `WorldCommandTest` (3) |
 | Trash metadata, legacy entries, selector resolution, path safety | `TrashStoreTest` (9) |
 | Folia bridge fail-closed detection and dimension names | `FoliaWorldBridgeTest` (3) |
 | Folia 1.21.11 bridge fail-closed detection | `Folia12111WorldBridgeTest` (2) |
-| Public API defaults for legacy implementations | `VWorldApiDefaultsTest` (3) |
+| Public API defaults for legacy implementations | `VWorldApiDefaultsTest` (5) |
 | Time parsing, world names, GameRule matching, coordinates | remaining classes (13) |
 
 ### Live servers
@@ -54,7 +55,7 @@ Every version below was started from a clean server directory with the release J
 
 Exercised on Paper: startup auto-load, `list`, `info`, `time set/lock/unlock`, `gamerule set/get/reset` (legacy and namespaced names), `preset apply`, `difficulty`, `spawn set/get`, `create`, `unload`, `load`, `reload`, `import`, `delete`, `trash list/restore/purge`, corrupt-registry rollback of a newly created world, permission denial for read/manage senders, the presets schema gate, `portal status/end/nether/both`, and the real `TabCompleter` through a separate probe plugin.
 
-Exercised on Folia: detection warning, lifecycle commands (`create`, `load`, `unload`, `import`, `delete`) refused safely with the bridge disabled, `portal status/end/nether/both` with live state changes, filesystem-only `trash list/restore/purge`, and `info`, `time`, `gamerule`, `preset`, `difficulty`, `spawn`, `reload`, `list` on the correct schedulers, plus the probe plugin against the live tab completer. With `settings.experimental-folia-bridge: true` on Folia 1.21.4 (build 6), 1.21.5 (build 12), 1.21.6 (build 6), 1.21.8 (build 6), 1.21.11 (build 14), 26.1.2 (build 8), 26.2 (build 7) and 26.3 (build 30): Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load through the reflective bridges.
+Exercised on Folia: detection warning, the built-in bridge on the verified builds, `portal status/end/nether/both` with live state changes, trash list/restore/purge, and `info`, `time`, `gamerule`, `preset`, `difficulty`, `spawn`, `reload`, `list` on the correct schedulers, plus the probe plugin against the live tab completer. On Folia 1.21.4 (build 6), 1.21.5 (build 12), 1.21.6 (build 6), 1.21.8 (build 6), 1.21.11 (build 14), 26.1.2 (build 8), 26.2 (build 7) and 26.3 (build 30): Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load through the reflective bridges.
 
 ### Specific proofs
 
@@ -73,8 +74,8 @@ Exercised on Folia: detection warning, lifecycle commands (`create`, `load`, `un
 - **No deprecated chat API:** `org.bukkit.ChatColor` is no longer referenced; messages are translated by `LegacyColors` and sent as Adventure `Component`s.
 - **Portal gate:** with both dimensions closed on Paper 1.21.1, Paper 26.4, and Folia 26.1.2, a real `PlayerPortalEvent` from a normal world into the End and Nether was cancelled and the player received the matching message; travel from `THE_END`/`NETHER` outward and End gateway travel were allowed; a sender holding `vworld.portal.bypass` was allowed through. `/vworld portal end open` took effect on the next event with no restart, and the resulting `config.yml` was persisted.
 - **Comment-preserving config edit:** toggling a portal replaced only the `block-end-portals` / `block-nether-portals` value lines. Every comment, blank line, and the original ordering in `config.yml` survived the write, and an unwritable file produced `portal-save-failed` with the previous state restored.
-- **Folia trash operations:** synthetic trash entries with metadata were listed, restored (folder moved back and world registered as unloaded), and purged on Folia 26.1.2 without loading any world; `delete` remained refused with the Folia lifecycle message while the bridge was off.
-- **Experimental Folia bridge:** with `settings.experimental-folia-bridge: true` on Folia 26.1.2, a Void world and a Normal world were created as real `minecraft:<name>` dimensions, listed/info as loaded, unloaded (chunk system halted and saved), loaded again, deleted to trash, restored, and purged. A bridge-created world left loaded across a restart was auto-loaded after the overworld, then unloaded/deleted/purged cleanly. With the setting off, lifecycle roots stayed hidden in tab completion and create/load were refused without creating a folder. Tab completion with the bridge enabled showed the lifecycle roots again. The same cycle (Void create/load/unload/delete/trash/restore/purge, Normal create/load/unload/delete/purge, restart auto-load, and disabled refusal with hidden tab roots) was repeated live on Folia 1.21.11 build 14 through the separate 1.21.11 adapter.
+- **Folia trash operations:** synthetic trash entries with metadata were listed, restored (folder moved back and world registered as unloaded), and purged on Folia 26.1.2 without loading any world.
+- **Folia bridge:** on Folia 26.1.2, a Void world and a Normal world were created as real `minecraft:<name>` dimensions, listed/info as loaded, unloaded (chunk system halted and saved), loaded again, deleted to trash, restored, and purged. A bridge-created world left loaded across a restart was auto-loaded after the overworld, then unloaded/deleted/purged cleanly. Tab completion showed the lifecycle roots. The same cycle (Void create/load/unload/delete/trash/restore/purge, Normal create/load/unload/delete/purge, and restart auto-load) was repeated live on Folia 1.21.11 build 14 through the separate 1.21.11 adapter.
 - **Empty registry:** unregistering the only managed world persisted `registry-version: 1` with `worlds: {}`, and that stamped empty registry (including the older stamp-only shape) loads as empty on the next start instead of failing closed. Unstamped empty/partial files are still rejected and backed up.
 - **Public API:** a probe plugin consuming only the ServicesManager registration exercised info/flags, portal close/open (verified against `/vworld portal status`), unload/load, delete, trash list/restore/purge, and reload on Paper, plus Folia/bridge/lifecycle flags on Folia 26.1.2. Legacy implementations that only implement the original methods keep working through the new default methods.
 - **1.1.0 message theme:** upgrading a live v5 `messages.yml` on Paper 1.21.1 logged the version 6 upgrade, copied the previous file to a timestamped backup, pruned the five older backups down to one, restyled every untouched default (violet gradient prefix, hex success/warning/error colours), added the teleport lines, and left a customised `no-permission` value intact. `/vworld help` at runtime printed the new theme and the teleport line; no `Missing message` or linkage errors appeared.
@@ -95,13 +96,13 @@ Exercised on Folia: detection warning, lifecycle commands (`create`, `load`, `un
 - Registry and preset schemas are versioned; files from a newer build are backed up and rejected rather than silently rewritten.
 - Tab completion is a pure, unit-tested matrix over a per-invocation world snapshot.
 - Trash deletion writes sibling restore metadata; restore rolls back to trash if re-registration fails, and purge only removes verified direct children of the trash root.
-- The experimental Folia bridge is reflective, version-locked to 26.1.2, opt-in, and refuses custom environments it cannot reconstruct; Paper never enters it.
+- The Folia bridge is reflective, version-locked to the verified Folia builds, always active there (it is not configurable), and refuses custom environments it cannot reconstruct; Paper never enters it.
 - Expected user errors no longer emit stack traces.
 
 ## Remaining limitations
 
-- World create/load/unload and managed-world auto-load remain disabled on Folia by default: Folia still exposes no safe runtime world-lifecycle API. The opt-in Folia 1.21.4-1.21.11 and 26.1.2-26.3 bridges use internal APIs and must be revalidated after every Folia update; they refuse `CUSTOM` environments and other Folia versions. Trash list/restore/purge are filesystem-only and do not load a restored world there without a bridge.
+- Folia still exposes no safe public world-lifecycle API. The built-in Folia 1.21.4-1.21.11 and 26.1.2-26.3 bridges use internal APIs, are always active on those builds, and must be revalidated after every Folia update; they refuse `CUSTOM` environments and other Folia versions. Trash list/restore/purge are filesystem-only and do not load a restored world.
 - Legacy trash entries without readable metadata restore their folder only; their kind/environment are not guessed, so they must be loaded by another loader and imported manually.
 - Registry writes stay synchronous. This is deliberate: a world-create rollback must know that persistence failed before it reports success.
 - Minecraft 26.x is exercised against Paper's current alpha/stable builds; the 26.x storage layout is handled, but future layout changes would need another certification run.
-- Void worlds still have no floor; spawn placement is a coordinate, not a platform.
+- Void worlds receive the configurable starter platform (3x3 bedrock at y=59 by default) and the spawn sits on top of it; `enabled: false` restores a fully empty world.

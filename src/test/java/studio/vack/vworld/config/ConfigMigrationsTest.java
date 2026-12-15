@@ -48,4 +48,25 @@ class ConfigMigrationsTest {
         assertTrue(updated.contains("settings:\n  # Starter platform"));
         assertTrue(updated.contains("  void-platform:\n"));
     }
+
+    @Test
+    void removesTheDeprecatedFoliaBridgeToggleAndItsComments() {
+        String raw = String.join("\n",
+                "settings:",
+                "  # EXPERIMENTAL: allow VWorld to create worlds on Folia.",
+                "  # Set it to false to keep lifecycle disabled.",
+                "  experimental-folia-bridge: false",
+                "  # Keep this unrelated comment.",
+                "  protect-primary-world: true",
+                "  void-platform:",
+                "    enabled: true",
+                "");
+
+        String updated = ConfigMigrations.apply(raw);
+
+        assertFalse(updated.contains("experimental-folia-bridge"));
+        assertFalse(updated.contains("EXPERIMENTAL"));
+        assertTrue(updated.contains("  # Keep this unrelated comment."));
+        assertTrue(updated.contains("  protect-primary-world: true"));
+    }
 }

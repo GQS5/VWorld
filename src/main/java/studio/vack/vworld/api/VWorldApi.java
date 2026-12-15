@@ -20,8 +20,11 @@ import java.util.concurrent.CompletableFuture;
  *
  * <p>Lifecycle methods ({@code create*}, {@code loadWorld}, {@code unloadWorld},
  * {@code importWorld}, {@code deleteWorld}, {@code teleportPlayer}) may be
- * called from any thread. The synchronous snapshot and configuration methods
- * ({@code getWorldInfo}, {@code getTrashEntries}, {@code setEndBlocked},
+ * called from any thread. The asynchronous trash methods
+ * ({@code restoreTrashEntryAsync}, {@code purgeTrashEntryAsync}) are likewise
+ * safe from any thread. The synchronous snapshot, trash and configuration
+ * methods ({@code getWorldInfo}, {@code getTrashEntries},
+ * {@code restoreTrashEntry}, {@code purgeTrashEntry}, {@code setEndBlocked},
  * {@code setNetherBlocked}, {@code reload}) read live server state and must be
  * called from the server thread (Paper) or the appropriate region thread
  * (Folia).</p>
@@ -129,9 +132,35 @@ public interface VWorldApi {
         throw unsupported();
     }
 
+    /**
+     * Asynchronous form of {@link #restoreTrashEntry(String)}. VWorld schedules
+     * it on the thread that owns the registry; the default keeps older
+     * implementations working by delegating to the synchronous method.
+     */
+    default CompletableFuture<Boolean> restoreTrashEntryAsync(String selector) {
+        try {
+            return CompletableFuture.completedFuture(restoreTrashEntry(selector));
+        } catch (Throwable failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
+    }
+
     /** Permanently deletes one trash entry and its metadata. */
     default boolean purgeTrashEntry(String selector) {
         throw unsupported();
+    }
+
+    /**
+     * Asynchronous form of {@link #purgeTrashEntry(String)}. In VWorld the
+     * recursive folder deletion runs off the server thread; the default keeps
+     * older implementations working by delegating to the synchronous method.
+     */
+    default CompletableFuture<Boolean> purgeTrashEntryAsync(String selector) {
+        try {
+            return CompletableFuture.completedFuture(purgeTrashEntry(selector));
+        } catch (Throwable failure) {
+            return CompletableFuture.failedFuture(failure);
+        }
     }
 
     /**

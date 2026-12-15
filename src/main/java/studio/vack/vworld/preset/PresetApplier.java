@@ -67,6 +67,10 @@ public final class PresetApplier {
                 GameRule<?> rule = applied.get(index);
                 Object value = previous.get(rule);
                 if (value == null) {
+                    // The previous value could not be read, so it cannot be
+                    // proven restored: report an incomplete rollback instead of
+                    // claiming success.
+                    rollbackComplete = false;
                     continue;
                 }
                 try {

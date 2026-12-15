@@ -8,7 +8,6 @@ import studio.vack.vworld.messages.MessageService;
 import studio.vack.vworld.util.WorldNameValidator;
 import studio.vack.vworld.world.WorldManager;
 import studio.vack.vworld.world.WorldOperationException;
-import studio.vack.vworld.world.WorldRecord;
 
 import java.util.Map;
 import java.util.logging.Level;
@@ -54,11 +53,20 @@ public final class ImportCommand extends BaseCommand {
         }
 
         String name = args[1];
-        try {
-            WorldRecord record = worlds.importWorld(name, kind);
-            send(sender, "world-imported", Map.of(
-                    "world", record.name(), "type", record.kind().name()));
-        } catch (WorldOperationException operation) {
+        // The import touches the live Bukkit world map and writes worlds.yml, so
+        // it must run on the platform lifecycle thread, never on the command thread.
+        worlds.importWorldAsync(name, kind).whenComplete((record, error) -> {
+            if (error == null) {
+                send(sender, "world-imported", Map.of(
+                        "world", record.name(), "type", record.kind().name()));
+                return;
+            }
+            Throwable root = rootCause(error);
+            if (!(root instanceof WorldOperationException operation)) {
+                plugin.getLogger().log(Level.SEVERE, "Failed to import world '" + name + "'.", root);
+                send(sender, "world-import-failed", Map.of("world", name));
+                return;
+            }
             switch (operation.code()) {
                 case NOT_LOADED -> send(sender, "world-import-not-loaded", Map.of("world", name));
                 case ALREADY_MANAGED -> send(sender, "world-already-managed", Map.of("world", name));
@@ -75,6 +83,6 @@ public final class ImportCommand extends BaseCommand {
                     send(sender, "world-import-failed", Map.of("world", name));
                 }
             }
-        }
+        });
     }
 }

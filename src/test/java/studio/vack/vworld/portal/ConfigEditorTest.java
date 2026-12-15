@@ -79,4 +79,23 @@ class ConfigEditorTest {
         assertEquals("settings:\n  block-end-portals: true\n",
                 ConfigEditor.setBoolean(raw, "block-end-portals", true));
     }
+
+    @Test
+    void doesNotReplaceTheSameKeyOutsideSettings() {
+        String raw = "other:\n  block-end-portals: false\nsettings:\n  block-end-portals: false\n";
+        String updated = ConfigEditor.setBoolean(raw, "block-end-portals", true);
+
+        assertTrue(updated.contains("other:\n  block-end-portals: false"),
+                "a key outside settings must never be edited");
+        assertTrue(updated.contains("settings:\n  block-end-portals: true"));
+    }
+
+    @Test
+    void insertsUnderSettingsWhenTheKeyOnlyExistsElsewhere() {
+        String raw = "other:\n  block-end-portals: false\nsettings:\n  void-spawn-y: 80\n";
+        String updated = ConfigEditor.setBoolean(raw, "block-end-portals", true);
+
+        assertTrue(updated.contains("other:\n  block-end-portals: false"));
+        assertTrue(updated.contains("settings:\n  block-end-portals: true\n  void-spawn-y: 80"));
+    }
 }

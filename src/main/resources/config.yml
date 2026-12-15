@@ -35,7 +35,8 @@ settings:
   # EXPERIMENTAL: allow VWorld to create/load/unload worlds on Folia through
   # Folia-internal APIs (reflection) for the builds VWorld has verified:
   # 1.21.4-1.21.11 and 26.1.2-26.3. Folia's public Bukkit world lifecycle
-  # throws UnsupportedOperationException, so this path is version-locked,
-  # opt-in, and must be tested on a server copy first. It has no effect on
-  # Paper or on other Folia versions.
-  experimental-folia-bridge: false
+  # throws UnsupportedOperationException, so this path is version-locked and
+  # enabled for those builds by default. Set it to false to keep Folia
+  # lifecycle operations disabled, and always test on a server copy first.
+  # It has no effect on Paper.
+  experimental-folia-bridge: true

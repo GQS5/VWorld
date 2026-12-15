@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2 - Folia bridge enabled by default
+
+- The experimental Folia world bridge is now enabled by default on the Folia builds it supports (1.21.4-1.21.11 and 26.1.2-26.3). Create/load/unload/import/delete and restart auto-load work out of the box there, with no configuration change. `settings.experimental-folia-bridge: false` keeps the previous opt-out behavior, and the bridge remains inert on Paper and refused on every other Folia version.
+- Updated the startup messages, `config.yml` comments and README to describe the new default and how to disable it.
+
 ## 1.2.1 - audit fixes
 
 - Void platform: the region task is now scheduled for the chunk it actually touches (Paper's `RegionScheduler` takes chunk coordinates, not block coordinates). On Folia this prevents writing platform blocks from a region that does not own them.

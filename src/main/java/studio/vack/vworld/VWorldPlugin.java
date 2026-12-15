@@ -71,12 +71,12 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
 
         if (worldManager.isFolia()) {
             if (worldManager.isFoliaBridgeSupported()) {
-                getLogger().warning("Folia detected with the EXPERIMENTAL VWorld world bridge enabled (settings.experimental-folia-bridge; supported builds: Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3). "
+                getLogger().warning("Folia detected. The EXPERIMENTAL VWorld world bridge is enabled by default for this verified build (settings.experimental-folia-bridge: false disables it; supported builds: Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3). "
                         + "World create/load/unload use Folia-internal APIs and are not covered by the normal Paper support guarantee; test on a copy first.");
                 foliaAutoLoadScheduled = true;
                 getServer().getGlobalRegionScheduler().run(this, task -> worldManager.autoLoadManagedWorlds());
             } else {
-                getLogger().warning("Folia detected. World create/load/unload are disabled; enable settings.experimental-folia-bridge on a supported Folia build (1.21.4-1.21.11, 26.1.2, 26.2, 26.3) to opt in, or use Paper. World settings and GameRules remain available.");
+                getLogger().warning("Folia detected. World create/load/unload are disabled on this Folia version; the experimental bridge supports 1.21.4-1.21.11 and 26.1.2-26.3 (settings.experimental-folia-bridge). World settings and GameRules remain available.");
             }
         } else {
             getServer().getGlobalRegionScheduler().run(this, task -> worldManager.autoLoadManagedWorlds());

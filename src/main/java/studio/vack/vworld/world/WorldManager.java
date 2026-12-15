@@ -88,7 +88,7 @@ public final class WorldManager {
      */
     public boolean isFoliaBridgeSupported() {
         return isFolia()
-                && plugin.getConfig().getBoolean("settings.experimental-folia-bridge", false)
+                && plugin.getConfig().getBoolean("settings.experimental-folia-bridge", true)
                 && (FoliaWorldBridge.isSupported() || Folia12111WorldBridge.isSupported());
     }
 

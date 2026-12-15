@@ -1,4 +1,4 @@
-# VWorld 1.2.1
+# VWorld 1.2.2
 
 [![Build](https://github.com/GQS5/VWorld/actions/workflows/build.yml/badge.svg)](https://github.com/GQS5/VWorld/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%2B-brightgreen)](https://papermc.io)
@@ -14,7 +14,7 @@ VWorld provides a small, dependency-free world management layer for Paper-based 
 - **Minimum target:** Minecraft/Paper 1.21.1.
 - **Java bytecode:** Java 21.
 - **Platform:** Paper is the fully supported platform for world creation, loading, and unloading.
-- **Folia:** VWorld declares Folia compatibility and uses global, region, and entity schedulers for the corresponding execution contexts. By default, Folia's public world lifecycle remains disabled because `CraftServer#createWorld`/`unloadWorld` throw `UnsupportedOperationException`. Servers on **Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 or 26.3** may opt in with `settings.experimental-folia-bridge: true`, which rebuilds worlds through Folia-internal APIs via reflection (two adapters: the pre-26 and 26.x families); see the Folia limitation section. Existing loaded worlds can always use supported world settings and GameRule operations.
+- **Folia:** VWorld declares Folia compatibility and uses global, region, and entity schedulers for the corresponding execution contexts. Folia's public world lifecycle remains unavailable because `CraftServer#createWorld`/`unloadWorld` throw `UnsupportedOperationException`. Servers on **Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 or 26.3** enable the experimental bridge by default, which rebuilds worlds through Folia-internal APIs via reflection (two adapters: the pre-26 and 26.x families); set `settings.experimental-folia-bridge: false` to keep lifecycle operations disabled. See the Folia limitation section. Existing loaded worlds can always use supported world settings and GameRule operations.
 - **Forward compatibility:** The project compiles against the 1.21.1 API, uses Bukkit/Paper public APIs rather than NMS, and uses a reflective GameRule adapter to support both the legacy `GameRule` methods and newer `Registry.GAME_RULE` APIs. This is designed to maximize compatibility with newer releases, but every new Minecraft/Paper line still needs a real server test before it can be certified.
 - **No runtime dependencies:** Multiverse-Core, Worlds, VoidGen, Chunky, and WorldEdit are not required.
 
@@ -55,7 +55,7 @@ Paper 1.21.1 (build 133), 1.21.4 (232), 1.21.8 (60), 1.21.11 (132), 26.1.2 (74),
 - Enforce granular permissions (`vworld.read`, `vworld.manage`, `vworld.danger`, `vworld.admin`, `vworld.portal.bypass`) for commands and tab completion.
 - Permission- and platform-aware tab completion at every argument depth, including the `rule` alias, dynamic GameRule pages typed by rule type, namespaced-key suffix matching, a player's current coordinates for `spawn set`, world names for `teleport`, and online players for `teleport <world> <player>`.
 - Messages: VWorld ships a branded theme — violet gradient prefix, green success/info, orange warning and red error text — and upgrades untouched defaults with a backup while leaving custom lines alone.
-- Opt-in experimental Folia world bridge (`settings.experimental-folia-bridge`; Folia 1.21.4-1.21.11 and 26.1.2-26.3 adapters) for create/load/unload/import/delete and restart auto-load through Folia-internal APIs; disabled by default and inert on Paper.
+- Experimental Folia world bridge (`settings.experimental-folia-bridge`, enabled by default on Folia 1.21.4-1.21.11 and 26.1.2-26.3 adapters) for create/load/unload/import/delete and restart auto-load through Folia-internal APIs; set it to false to disable, and it is inert on Paper.
 - Expose a small public Bukkit ServicesManager API for VSM and other plugins, including a `teleportPlayer` call.
 
 ## Build
@@ -73,7 +73,7 @@ gradle clean test build
 Output:
 
 ```text
-build/libs/VWorld-1.2.1.jar
+build/libs/VWorld-1.2.2.jar
 ```
 
 Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
@@ -81,7 +81,7 @@ Paper API is declared as `compileOnly` and is not bundled into the plugin JAR.
 ## Installation
 
 1. Build VWorld.
-2. Put `VWorld-1.2.1.jar` into the server's `plugins/` folder.
+2. Put `VWorld-1.2.2.jar` into the server's `plugins/` folder.
 3. Start or restart the server.
 4. Use an operator account or grant `vworld.admin`.
 
@@ -270,16 +270,17 @@ The portal gate is fully supported on Folia. It only cancels a player teleport o
 
 Trash list/restore/purge are likewise supported on Folia because they only move an unloaded folder between validated roots, update the registry, and never load a world. A restored world stays unloaded on Folia until a supported lifecycle API exists - or until the experimental bridge below is enabled and it is loaded.
 
-#### Experimental Folia bridge (opt-in; 1.21.4-1.21.11 and 26.1.2-26.3)
+#### Experimental Folia bridge (enabled by default on 1.21.4-1.21.11 and 26.1.2-26.3)
 
 ```yaml
 settings:
+  # Set to false to keep Folia lifecycle operations disabled.
   experimental-folia-bridge: true
 ```
 
-With that setting enabled **and** Folia reporting Minecraft 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 or 26.3, VWorld enables its reflective bridge: it rebuilds a `ServerLevel` through the same internal startup path the server itself uses on the global region thread, and unloads by saving per-region, closing the chunk source/entity manager, and removing the level from both server registries. The 1.21.11 adapter follows that line's older per-world `PrimaryLevelData`/storage-access architecture; the 26.1.2 adapter follows the newer loader architecture. Create/load/unload/import/delete and restart auto-load then work for Void and Normal worlds in the built-in environments.
+When Folia reports Minecraft 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 or 26.3, VWorld enables its reflective bridge by default: it rebuilds a `ServerLevel` through the same internal startup path the server itself uses on the global region thread, and unloads by saving per-region, closing the chunk source/entity manager, and removing the level from both server registries. The 1.21.11 adapter follows that line's older per-world `PrimaryLevelData`/storage-access architecture; the 26.1.2 adapter follows the newer loader architecture. Create/load/unload/import/delete and restart auto-load then work for Void and Normal worlds in the built-in environments.
 
-This path is experimental by design: it depends on Folia-internal classes that change between releases, so it refuses every other Folia version, refuses `CUSTOM` environments (their dimension key cannot be reconstructed from a VWorld record), and lowercases dimension path names. Test it on a server copy with backups before production use. The setting has no effect on Paper.
+This path is experimental by design: it depends on Folia-internal classes that change between releases, so it refuses every other Folia version, refuses `CUSTOM` environments (their dimension key cannot be reconstructed from a VWorld record), and lowercases dimension path names. Test it on a server copy with backups before production use, and set `experimental-folia-bridge: false` to turn it off. The setting has no effect on Paper.
 
 ## Public API for other plugins
 
@@ -333,7 +334,7 @@ All post-1.0.0 additions are default interface methods, so plugins compiled agai
 
 ## Release verification status
 
-This source project builds with the included Gradle wrapper and passes 117 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off (the default), Folia lifecycle commands and tab roots remain refused/hidden.
+This source project builds with the included Gradle wrapper and passes 117 JUnit tests. It has been live-tested on Paper 1.21.1 build 133, 1.21.4 build 232, 1.21.8 build 60, 1.21.11 build 132, 26.1.2 build 74, 26.4 build 64, and Folia 26.1.2 build 8. Import, delete, trash list/restore/purge, trash rollback paths, permission denial, permission-aware tab completion at every depth, the presets schema gate, the Paper 26.x dimension storage layout, and the End/Nether portal gate were exercised on live servers. With `settings.experimental-folia-bridge: true`, Void and Normal create/load/unload, delete/trash round-trips, and restart auto-load were exercised live on Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3; with the setting off, Folia lifecycle commands and tab roots remain refused/hidden.
 
 The 1.2.0 changes were verified live on Paper 1.21.1: the grouped command tree and all per-world actions (`difficulty`, `time`, `gamerule`, `spawn`, `preset`, `teleport`, `delete`), the 3×3 bedrock platform on new, restored and previously created Void worlds, a configurable platform block/radius/Y, evacuation of an occupied world on delete, trash restore by list number, purge, and world-name/action/nested tab completion at every depth. The same code was exercised through the public API and through console and player senders.
 

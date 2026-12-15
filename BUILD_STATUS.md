@@ -1,11 +1,11 @@
-# VWorld 1.2.1 - Build and verification status
+# VWorld 1.2.2 - Build and verification status
 
 ## Current status
 
 Built, unit-tested, and live-tested. The source in this package compiles without manual edits and produces:
 
 ```text
-build/libs/VWorld-1.2.1.jar
+build/libs/VWorld-1.2.2.jar
 ```
 
 ## Verification performed

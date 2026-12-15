@@ -3,7 +3,7 @@
 [![Build](https://github.com/GQS5/VWorld/actions/workflows/build.yml/badge.svg)](https://github.com/GQS5/VWorld/actions/workflows/build.yml)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1%2B-brightgreen)](https://papermc.io)
 [![Java](https://img.shields.io/badge/Java-21%2B-orange)](https://adoptium.net)
-[![License](https://img.shields.io/badge/License-proprietary-lightgrey)](LICENSE.txt)
+[![License](https://img.shields.io/badge/License-commercial-blue)](LICENSE.txt)
 
 **A lightweight world manager by VackStudio.**
 
@@ -333,3 +333,10 @@ This source project builds with the included Gradle wrapper and passes 127 JUnit
 The 1.2.0 changes were verified live on Paper 1.21.1: the grouped command tree and all per-world actions (`difficulty`, `time`, `gamerule`, `spawn`, `preset`, `teleport`, `delete`), the 3×3 bedrock platform on new, restored and previously created Void worlds, a configurable platform block/radius/Y, evacuation of an occupied world on delete, trash restore by list number, purge, and world-name/action/nested tab completion at every depth. The same code was exercised through the public API and through console and player senders.
 
 The 1.2.1 fixes were verified live on Paper 1.21.1: the `messages.yml` v7→v8 upgrade kept exactly one backup and adopted the polished defaults; a Void world whose spawn was raised to y=90 was lowered to y=60 on load, while a block at y=70 in the column kept the spawn unchanged; `/vworld world <world> delete` evicted a connected player and moved the world to the trash; the numbered entry was restored, loaded, deleted and purged asynchronously; and `VWorldApi.deleteWorld` (with a player inside) and `VWorldApi.importWorld` both completed through the same scheduled paths, with `VWorldApi.purgeTrashEntry(1)` accepting the list number. Legacy-command tab completion now offers loaded worlds for `unload`/`teleport`/`difficulty` and every managed world except the primary for `delete`. No exception or warning appeared in the server log.
+
+## License
+
+VWorld is proprietary commercial software owned by VackSTUDIO. A license
+grants authorized use only; it does not grant ownership, source access,
+redistribution rights, resale rights, or permission to modify or reverse
+engineer the software. See [LICENSE.txt](LICENSE.txt) for the complete terms.

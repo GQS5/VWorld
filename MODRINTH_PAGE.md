@@ -8,7 +8,7 @@
 - **Game versions (Paper):** 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.4
 - **Game versions (Folia bridge):** 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3
 - **Dependencies:** none required
-- **License:** TODO — matches `LICENSE.txt` (proprietary, all rights reserved) unless the project license is changed before upload. Decide first; changing later is messy.
+- **License:** VackSTUDIO commercial license (proprietary, all rights reserved) - matches `LICENSE.txt`.
 
 ## Description (paste-ready)
 

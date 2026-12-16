@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.5 - 2026-12-16
+
+### Fixed
+
+- `plugin.yml` contained a UTF-8 byte-order mark. Paper's main loader tolerated it, but tools that parse the plugin description through a Reader saw the first key as `\uFEFFname`, producing `Invalid plugin.yml` and `No name field found in plugin.yml` (for example from PlugManX). The BOM was removed; no code changed.
+
 ## 1.2.4 - 2026-12-15
 
 ### Fixed

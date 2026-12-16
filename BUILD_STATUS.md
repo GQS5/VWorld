@@ -1,4 +1,12 @@
-# VWorld 1.2.4 - Build and verification status
+# VWorld 1.2.5 - Build and verification status
+
+## 1.2.5 status
+
+1.2.5 is a resource-only patch: `src/main/resources/plugin.yml` started with a UTF-8 byte-order mark (BOM). Paper's main loader tolerated it, but parsers that read the file through a Reader saw the first key as `\uFEFFname`, which produced `Invalid plugin.yml` / `No name field found in plugin.yml` (for example from PlugManX). The BOM was removed; nothing else changed.
+
+- `./gradlew clean test build` passes with 127 JUnit test methods and no warnings under `-Xlint:all -Werror`.
+- The built jar's `plugin.yml` was inspected and starts with `name`, not a BOM.
+- No live server was started for this patch in this environment.
 
 ## 1.2.4 status
 

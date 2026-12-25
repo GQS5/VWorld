@@ -1,6 +1,7 @@
 package studio.vack.vworld.command.sub;
 
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import studio.vack.vworld.VWorldPlugin;
 import studio.vack.vworld.command.BaseCommand;
 import studio.vack.vworld.messages.MessageService;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 /**
@@ -19,8 +21,14 @@ import java.util.logging.Level;
  * worlds. The list is deliberately short: a number and the world name. The
  * number is accepted by {@code restore} and {@code purge}, and the full entry
  * id or world name still work for scripts.
+ *
+ * <p>A number always means the entry that carried it in the sender's last
+ * list. Positions move when an entry is restored or purged, so repeating
+ * {@code purge 1 confirm} must not reach the next world.</p>
  */
 public final class TrashCommand extends BaseCommand {
+
+    private final TrashNumbers numbers = new TrashNumbers();
 
     public TrashCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
         super(plugin, worlds, messages);
@@ -57,17 +65,44 @@ public final class TrashCommand extends BaseCommand {
                     return;
                 }
                 String selector = args[2];
-                scheduleGlobal(sender, () -> restore(sender, selector));
+                scheduleGlobal(sender, () -> withEntry(sender, selector, id -> restore(sender, id)));
             }
             case "purge" -> {
                 if (args.length != 4 || !args[3].equalsIgnoreCase("confirm")) {
                     usage(sender, "/vworld trash purge <number> confirm");
                     return;
                 }
-                purge(sender, args[2]);
+                String selector = args[2];
+                scheduleGlobal(sender, () -> withEntry(sender, selector, id -> purge(sender, id)));
             }
             default -> usage(sender, "/vworld trash <list|restore <number>|purge <number> confirm>");
         }
+    }
+
+    /** Turns a list number into the id it stood for; any other selector passes through. */
+    private void withEntry(CommandSender sender, String selector, Consumer<String> action) {
+        if (!TrashNumbers.isNumber(selector)) {
+            action.accept(selector);
+            return;
+        }
+        List<String> current;
+        try {
+            current = worlds.listTrashEntries().stream().map(TrashEntry::id).toList();
+        } catch (IOException exception) {
+            plugin.getLogger().log(Level.SEVERE, "Could not list the VWorld trash directory.", exception);
+            send(sender, "trash-list-failed");
+            return;
+        }
+        String id = numbers.resolve(senderKey(sender), selector, current);
+        if (id == null) {
+            send(sender, "trash-number-gone", Map.of("entry", selector));
+            return;
+        }
+        action.accept(id);
+    }
+
+    private static String senderKey(CommandSender sender) {
+        return sender instanceof Player player ? player.getUniqueId().toString() : sender.getName();
     }
 
     private void sendTrashList(CommandSender sender) {
@@ -79,6 +114,7 @@ public final class TrashCommand extends BaseCommand {
             send(sender, "trash-list-failed");
             return;
         }
+        numbers.remember(senderKey(sender), entries.stream().map(TrashEntry::id).toList());
         send(sender, "trash-header", Map.of("count", entries.size()));
         if (entries.isEmpty()) {
             send(sender, "trash-empty");
@@ -93,8 +129,17 @@ public final class TrashCommand extends BaseCommand {
     }
 
     private void restore(CommandSender sender, String selector) {
-        try {
-            TrashEntry restored = worlds.restoreTrashEntry(selector);
+        worlds.restoreTrashEntryAsync(selector).whenComplete((restored, error) -> {
+            if (error != null) {
+                Throwable root = rootCause(error);
+                if (root instanceof WorldOperationException operation) {
+                    handleFailure(sender, selector, "restore", operation);
+                } else {
+                    plugin.getLogger().log(Level.SEVERE, "Trash restore of '" + selector + "' failed.", root);
+                    send(sender, "trash-restore-failed", Map.of("entry", selector));
+                }
+                return;
+            }
             if (restored.canRegister()) {
                 send(sender, "trash-restored", Map.of(
                         "world", restored.worldName() == null ? messages.get("status-unknown") : restored.worldName(),
@@ -105,9 +150,7 @@ public final class TrashCommand extends BaseCommand {
                         "world", restored.worldName() == null ? messages.get("status-unknown") : restored.worldName(),
                         "id", restored.id()));
             }
-        } catch (WorldOperationException operation) {
-            handleFailure(sender, selector, "restore", operation);
-        }
+        });
     }
 
     private void purge(CommandSender sender, String selector) {

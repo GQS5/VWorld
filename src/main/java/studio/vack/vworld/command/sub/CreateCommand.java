@@ -5,6 +5,7 @@ import studio.vack.vworld.VWorldPlugin;
 import studio.vack.vworld.api.WorldKind;
 import studio.vack.vworld.command.BaseCommand;
 import studio.vack.vworld.messages.MessageService;
+import studio.vack.vworld.util.SeedParser;
 import studio.vack.vworld.util.WorldNameValidator;
 import studio.vack.vworld.world.WorldManager;
 import studio.vack.vworld.world.WorldOperationException;
@@ -13,7 +14,7 @@ import studio.vack.vworld.world.VoidPlatform;
 import java.util.Map;
 import java.util.logging.Level;
 
-/** {@code /vworld create <name> <void|normal>} */
+/** {@code /vworld create <name> <type> [seed]} */
 public final class CreateCommand extends BaseCommand {
 
     public CreateCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -32,8 +33,8 @@ public final class CreateCommand extends BaseCommand {
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        if (args.length != 3) {
-            usage(sender, "/vworld create <name> <void|normal>");
+        if (args.length < 3 || args.length > 4) {
+            usage(sender, "/vworld create <name> <void|normal|flat|nether|end> [seed]");
             return;
         }
         if (worlds.isFolia() && !worlds.isFoliaBridgeSupported()) {
@@ -54,7 +55,8 @@ public final class CreateCommand extends BaseCommand {
         }
 
         String name = args[1];
-        worlds.createWorldAsync(name, kind).whenComplete((world, error) -> {
+        Long seed = args.length == 4 ? SeedParser.parse(args[3]) : null;
+        worlds.createWorldAsync(name, kind, seed).whenComplete((world, error) -> {
             if (error == null) {
                 send(sender, "world-created", Map.of("world", world.getName(), "type", kind.name()));
                 if (kind == WorldKind.VOID) {
@@ -74,6 +76,7 @@ public final class CreateCommand extends BaseCommand {
             Throwable root = rootCause(error);
             if (root instanceof WorldOperationException operation) {
                 switch (operation.code()) {
+                    case WORLD_BUSY -> send(sender, "world-busy", Map.of("world", name));
                     case ALREADY_LOADED -> send(sender, "world-exists-loaded", Map.of("world", name));
                     case FOLDER_EXISTS -> send(sender, "world-exists-folder", Map.of("world", name));
                     case ALREADY_MANAGED -> send(sender, "world-already-managed", Map.of("world", name));

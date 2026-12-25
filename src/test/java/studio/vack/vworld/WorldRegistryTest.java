@@ -252,4 +252,20 @@ class WorldRegistryTest {
         assertFalse(reloaded.contains("remove"));
         assertTrue(reloaded.contains("keep"));
     }
+
+    @Test
+    void newWorldTypesRaiseTheSchemaVersionOnlyWhenUsed(@TempDir Path folder) throws IOException {
+        Path file = folder.resolve("worlds.yml");
+        WorldRegistry registry = new WorldRegistry(file, Logger.getAnonymousLogger());
+        registry.load();
+        registry.register(record("spawn"));
+        assertTrue(Files.readString(file).contains("registry-version: 1"), "older builds can still read this file");
+        registry.register(new WorldRecord("hell", WorldKind.NETHER, World.Environment.NETHER, true, 1L));
+        assertTrue(Files.readString(file).contains("registry-version: 2"));
+        WorldRegistry reloaded = new WorldRegistry(file, Logger.getAnonymousLogger());
+        reloaded.load();
+        assertEquals(WorldKind.NETHER, reloaded.get("hell").orElseThrow().kind());
+        registry.unregister("hell");
+        assertTrue(Files.readString(file).contains("registry-version: 1"));
+    }
 }

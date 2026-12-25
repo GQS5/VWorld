@@ -47,6 +47,7 @@ public final class LoadCommand extends BaseCommand {
             if (root instanceof WorldOperationException operation) {
                 switch (operation.code()) {
                     case NOT_MANAGED -> send(sender, "world-not-managed", Map.of("world", name));
+                    case WORLD_BUSY -> send(sender, "world-busy", Map.of("world", name));
                     case ALREADY_LOADED -> send(sender, "world-exists-loaded", Map.of("world", name));
                     case FOLDER_MISSING -> send(sender, "world-folder-missing", Map.of("world", name));
                     case INVALID_NAME -> send(sender, "invalid-name");

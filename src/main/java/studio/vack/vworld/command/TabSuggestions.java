@@ -26,8 +26,8 @@ public final class TabSuggestions {
 
         List<String> loadableManagedWorldNames();
 
-        /** Loaded worlds that are not managed yet, i.e. import candidates. */
-        List<String> unmanagedLoadedWorldNames();
+        /** Loaded worlds and world folders that are not managed yet, i.e. import candidates. */
+        List<String> importableWorldNames();
 
         /** Managed worlds that can be deleted (everything except the primary world). */
         List<String> deletableManagedWorldNames();
@@ -82,7 +82,7 @@ public final class TabSuggestions {
         }
     }
 
-    private static final List<String> KINDS = List.of("void", "normal");
+    private static final List<String> KINDS = List.of("void", "normal", "flat", "nether", "end");
     private static final List<String> DIFFICULTIES = List.of("peaceful", "easy", "normal", "hard");
     private static final List<String> TIME_ACTIONS = List.of("set", "add", "query", "lock", "unlock");
     private static final List<String> TIME_READ_ACTIONS = List.of("query");
@@ -131,7 +131,7 @@ public final class TabSuggestions {
             return switch (sub) {
                 case "create" -> List.of();
                 case "import" -> canDanger && lifecycle
-                        ? filter(args[1], source.unmanagedLoadedWorldNames()) : List.of();
+                        ? filter(args[1], source.importableWorldNames()) : List.of();
                 case "world" -> filter(args[1], source.worldNames());
                 case "trash" -> canDanger ? filter(args[1], TRASH_ACTIONS) : List.of();
                 case "portal" -> canDanger ? filter(args[1], PORTAL_TARGETS) : List.of();

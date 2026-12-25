@@ -1,9 +1,12 @@
 package studio.vack.vworld.portal;
 
+import io.papermc.paper.event.entity.EntityInsideBlockEvent;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.EndPortalFrame;
+import org.bukkit.entity.EnderPearl;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -11,11 +14,18 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import studio.vack.vworld.VWorldPlugin;
 import studio.vack.vworld.messages.MessageService;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Optional access gate for the End and the Nether.
@@ -36,14 +46,86 @@ public final class PortalGate implements Listener {
     public static final String BLOCK_END_KEY = "settings.block-end-portals";
     public static final String BLOCK_NETHER_KEY = "settings.block-nether-portals";
 
+    private static final long NOTICE_INTERVAL_MILLIS = 3_000L;
+
     private final VWorldPlugin plugin;
     private final MessageService messages;
+    private final Map<UUID, Long> lastNotice = new ConcurrentHashMap<>();
 
     public PortalGate(VWorldPlugin plugin, MessageService messages) {
         this.plugin = plugin;
         this.messages = messages;
     }
 
+    /**
+     * Stops travel at the portal block itself. This is the check that matters:
+     * Folia never fires {@link PlayerPortalEvent}, and a player riding through a
+     * portal only shows up there as the vehicle. The event also fires for many
+     * other blocks, so anything that is not a portal leaves at once.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onInsidePortalBlock(EntityInsideBlockEvent event) {
+        if (!plugin.isEndPortalBlocked() && !plugin.isNetherPortalBlocked()) {
+            return;
+        }
+        TeleportCause cause = portalCause(event.getBlock().getType());
+        if (cause == null) {
+            return;
+        }
+        String key = blockMessageKey(cause, event.getBlock().getWorld().getEnvironment(),
+                plugin.isEndPortalBlocked(), plugin.isNetherPortalBlocked());
+        if (key == null) {
+            return;
+        }
+        List<Player> travellers = new ArrayList<>();
+        collectPlayers(event.getEntity(), travellers);
+        travellers.removeIf(player -> player.hasPermission(BYPASS_PERMISSION));
+        if (travellers.isEmpty()) {
+            return;
+        }
+        event.setCancelled(true);
+        travellers.forEach(player -> notifyBlocked(player, key));
+    }
+
+    /** The portal a block belongs to, or {@code null} for any other block. */
+    static TeleportCause portalCause(Material block) {
+        return switch (block) {
+            case NETHER_PORTAL -> TeleportCause.NETHER_PORTAL;
+            case END_PORTAL -> TeleportCause.END_PORTAL;
+            default -> null;
+        };
+    }
+
+    private static void collectPlayers(Entity entity, List<Player> players) {
+        if (entity instanceof Player player) {
+            players.add(player);
+        }
+        // A pearl that changes dimension pulls its thrower after it.
+        if (entity instanceof EnderPearl pearl && pearl.getShooter() instanceof Player thrower) {
+            players.add(thrower);
+        }
+        for (Entity passenger : entity.getPassengers()) {
+            collectPlayers(passenger, players);
+        }
+    }
+
+    /** The block event repeats every tick while a player stands in the portal. */
+    private void notifyBlocked(Player player, String key) {
+        long now = System.currentTimeMillis();
+        Long last = lastNotice.get(player.getUniqueId());
+        if (last != null && now - last < NOTICE_INTERVAL_MILLIS) {
+            return;
+        }
+        lastNotice.put(player.getUniqueId(), now);
+        messages.sendDirect(player, key);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        lastNotice.remove(event.getPlayer().getUniqueId());
+    }
+
+    /** Backstop on Paper for portal travel that did not start in a portal block. */
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPortal(PlayerPortalEvent event) {
         Player player = event.getPlayer();
@@ -60,7 +142,7 @@ public final class PortalGate implements Listener {
             return;
         }
         event.setCancelled(true);
-        messages.sendDirect(player, key);
+        notifyBlocked(player, key);
     }
 
     /**

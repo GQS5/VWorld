@@ -18,6 +18,8 @@ messages:
   trash-empty: '&7Trash is empty.'
   trash-entry: '&8 - &f{index}&7. &f{world}'
   trash-not-found: '&#FF4D4D&lNo trash entry matches &f{entry}&#FF4D4D&l.'
+  trash-number-gone: '&#FF4D4D&lNumber &f{entry} &#FF4D4D&lis not in the trash any
+    more. Run &b/vworld trash list &#FF4D4D&lto see the current numbers.'
   trash-ambiguous: '&#FF4D4D&lAmbiguous trash entry &f{entry}&#FF4D4D&l. Use the number
     from &b/vworld trash list&#FF4D4D&l.'
   trash-world-loaded: '&#FF4D4D&lWorld &f{entry} &#FF4D4D&lis already loaded; refusing
@@ -31,8 +33,8 @@ messages:
   trash-restored: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lrestored and registered again.
     It is not loaded yet.'
   trash-restored-unregistered: '&#FFB020&lWorld &f{world} &#FFB020&lfolder was restored,
-    but it was not registered because the trash metadata is missing. Load it with
-    your world loader, then run &b/vworld import {world} <void|normal>&#FFB020&l.'
+    but it was not registered because the trash metadata is missing. Run
+    &b/vworld import {world} <type>&#FFB020&l to use it.'
   trash-restore-failed: '&#FF4D4D&lCould not restore trash entry &f{entry}&#FF4D4D&l.
     Nothing was changed; check the console.'
   trash-rollback-failed: '&#FF2D55&lCRITICAL&8 » &#FF4D4D&lTrash entry &f{entry} &#FF4D4D&lcould
@@ -54,9 +56,14 @@ messages:
     not changed; check the console.'
   world-imported: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lis now managed by VWorld as
     &f{type}&#3DFF7A&l.'
-  world-import-not-loaded: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lmust be loaded before
-    it can be imported. Load it with your world manager first, then run this command
-    again.'
+  world-import-no-folder: '&#FF4D4D&lNo loaded world or world folder is named &f{world}&#FF4D4D&l.
+    Put the folder beside the main world, then try again.'
+  world-import-not-a-world: '&#FF4D4D&lThe folder &f{world} &#FF4D4D&lis not a world:
+    it has no level.dat and no region files.'
+  world-import-duplicate-id: '&#FF4D4D&lThe folder &f{world} &#FF4D4D&lis a copy of
+    a loaded world. Delete &fuid.dat &#FF4D4D&linside the copy, then try again.'
+  world-import-wrong-type: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lis not a &f{type} &#FF4D4D&lworld;
+    it holds another dimension.'
   world-import-failed: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lcould not be registered.
     Nothing was changed; check the console.'
   world-delete-not-unloaded: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lcould not be unloaded;
@@ -85,8 +92,9 @@ messages:
   - '&7/vworld world <world> <action> &8- &fManage that world'
   - '&8  &7Actions: &finfo, load, unload, teleport, difficulty, time, gamerule, spawn, preset, delete'
   - '&7/vworld list &8- &fList managed and loaded worlds'
-  - '&7/vworld create <name> <void|normal> &8- &fCreate a world'
-  - '&7/vworld import <world> <void|normal> &8- &fAdopt an already loaded world'
+  - '&7/vworld create <name> <type> [seed] &8- &fCreate a world'
+  - '&8  &7Types: &fvoid, normal, flat, nether, end'
+  - '&7/vworld import <world> <type> &8- &fAdopt a loaded world or a world folder'
   - '&7/vworld trash <list|restore|purge> &8- &fDeleted worlds'
   - '&7/vworld portal <end|nether|both> <open|close> &8- &fPortal access'
   - '&7/vworld reload &8- &fReload VWorld configuration'
@@ -96,12 +104,13 @@ messages:
     on Folia; use Paper for these operations.'
   invalid-name: '&#FF4D4D&lInvalid world name. Use 1-32 letters, numbers, underscores
     or hyphens, starting with a letter or number (dots are not allowed).'
-  invalid-type: '&#FF4D4D&lUnknown world type. Use &fvoid &#FF4D4D&lor &fnormal&#FF4D4D&l.'
+  invalid-type: '&#FF4D4D&lUnknown world type. Use &fvoid&#FF4D4D&l,
+    &fnormal&#FF4D4D&l, &fflat&#FF4D4D&l, &fnether &#FF4D4D&lor &fend&#FF4D4D&l.'
   world-exists-loaded: '&#FFB020&lWorld &f{world} &#FFB020&lis already loaded.'
   world-already-managed: '&#FFB020&lWorld &f{world} &#FFB020&lis already registered
     in VWorld.'
   world-exists-folder: '&#FFB020&lA world folder named &f{world} &#FFB020&lalready
-    exists. Load it and use &b/vworld import {world} <void|normal>&#FFB020&l, or
+    exists. Adopt it with &b/vworld import {world} <type>&#FFB020&l, or use
     &b/vworld world {world} load &#FFB020&lif it is managed.'
   world-created: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lwas created as &f{type}&#3DFF7A&l.'
   world-create-failed: '&#FF4D4D&lCould not create world &f{world}&#FF4D4D&l. Check
@@ -117,6 +126,7 @@ messages:
     folder is missing.'
   world-not-managed: '&#FF4D4D&lWorld &f{world} &#FF4D4D&lis not registered as a VWorld-managed
     world.'
+  world-busy: '&#FFB020&lWorld &f{world} &#FFB020&lis busy right now. Try again in a moment.'
   world-loaded: '&#3DFF7A&lWorld &f{world} &#3DFF7A&lloaded successfully.'
   world-load-failed: '&#FF4D4D&lCould not load world &f{world}&#FF4D4D&l. Check the
     console for details.'
@@ -205,4 +215,4 @@ messages:
   teleport-failed: '&#FF4D4D&lCould not teleport to &f{world}&#FF4D4D&l; the destination
     chunk could not be loaded.'
   teleport-others-denied: '&#FF4D4D&lYou cannot teleport other players.'
-messages-version: 8
+messages-version: 9

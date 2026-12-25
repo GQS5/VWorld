@@ -1,0 +1,7 @@
+{
+  "name": "vworld-livetest",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node live-test.mjs" },
+  "dependencies": { "mineflayer": "^4.39.0" }
+}

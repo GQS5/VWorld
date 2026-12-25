@@ -40,6 +40,7 @@ public final class WorldTabSource implements TabSuggestions.Source {
 
     private volatile List<String> loadableSnapshot = List.of();
     private volatile List<String> trashSnapshot = List.of();
+    private volatile List<String> importableFolderSnapshot = List.of();
     private volatile List<String> onlinePlayersSnapshot = List.of();
     private volatile long snapshotAt;
 
@@ -50,6 +51,7 @@ public final class WorldTabSource implements TabSuggestions.Source {
         // so the first snapshot can be built safely and immediately.
         this.loadableSnapshot = buildLoadableManagedWorldNames();
         this.trashSnapshot = buildTrashSelectors();
+        this.importableFolderSnapshot = worlds.findImportableFolders();
         this.onlinePlayersSnapshot = buildOnlinePlayerNames();
         this.snapshotAt = System.currentTimeMillis();
     }
@@ -88,9 +90,15 @@ public final class WorldTabSource implements TabSuggestions.Source {
     }
 
     @Override
-    public List<String> unmanagedLoadedWorldNames() {
+    public List<String> importableWorldNames() {
+        refreshIfStale();
         Set<String> managed = worlds.getManagedWorldNames();
         TreeSet<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (String folder : importableFolderSnapshot) {
+            if (!managed.contains(folder)) {
+                names.add(folder);
+            }
+        }
         for (String name : worlds.getLoadedWorldNames()) {
             if (!managed.contains(name)) {
                 names.add(name);
@@ -194,6 +202,7 @@ public final class WorldTabSource implements TabSuggestions.Source {
                 try {
                     loadableSnapshot = buildLoadableManagedWorldNames();
                     trashSnapshot = buildTrashSelectors();
+                    importableFolderSnapshot = worlds.findImportableFolders();
                     onlinePlayersSnapshot = buildOnlinePlayerNames();
                     snapshotAt = System.currentTimeMillis();
                 } finally {

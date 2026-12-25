@@ -32,7 +32,7 @@ class TabSuggestionsTest {
         }
 
         @Override
-        public List<String> unmanagedLoadedWorldNames() {
+        public List<String> importableWorldNames() {
             return List.of("lobby");
         }
 
@@ -97,8 +97,8 @@ class TabSuggestionsTest {
             }
 
             @Override
-            public List<String> unmanagedLoadedWorldNames() {
-                return SOURCE.unmanagedLoadedWorldNames();
+            public List<String> importableWorldNames() {
+                return SOURCE.importableWorldNames();
             }
 
             @Override
@@ -199,7 +199,7 @@ class TabSuggestionsTest {
     void completesImportArguments() {
         assertEquals(List.of("lobby"),
                 TabSuggestions.complete(SOURCE, new String[]{"import", "lob"}));
-        assertEquals(List.of("void", "normal"),
+        assertEquals(List.of("void", "normal", "flat", "nether", "end"),
                 TabSuggestions.complete(SOURCE, new String[]{"import", "lobby", ""}));
         assertEquals(List.of("normal"),
                 TabSuggestions.complete(SOURCE, new String[]{"import", "lobby", "no"}));

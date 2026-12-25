@@ -1,6 +1,7 @@
 package studio.vack.vworld;
 
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.world.WorldLoadEvent;
@@ -67,6 +68,7 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
         getCommand("vworld").setTabCompleter(command);
 
         getServer().getPluginManager().registerEvents(this, this);
+        getServer().getPluginManager().registerEvents(worldManager.createLoginGuard(messageService), this);
         getServer().getPluginManager().registerEvents(new PortalGate(this, messageService), this);
         if (getServer().getServicesManager().getRegistration(VWorldApi.class) == null) {
             getServer().getServicesManager().register(
@@ -81,8 +83,8 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
 
         if (worldManager.isFolia()) {
             if (worldManager.isFoliaBridgeSupported()) {
-                getLogger().warning("Folia detected. VWorld's built-in world bridge is active for this verified build (supported builds: Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3). "
-                        + "World create/load/unload use Folia-internal APIs and are not covered by the normal Paper support guarantee; test on a copy first.");
+                getLogger().warning("Folia " + getServer().getMinecraftVersion() + " detected. World create/load/unload run through "
+                        + "VWorld's built-in bridge, which uses Folia-internal APIs. After a Folia update, test on a copy of the server first.");
                 getServer().getGlobalRegionScheduler().run(this, task -> worldManager.autoLoadManagedWorlds());
             } else {
                 getLogger().warning("Folia detected. World create/load/unload are disabled on this Folia version; the built-in bridge supports 1.21.4-1.21.11 and 26.1.2-26.3. World settings and GameRules remain available.");
@@ -116,7 +118,7 @@ public final class VWorldPlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onWorldUnload(WorldUnloadEvent event) {
         if (worldManager != null) {
             worldManager.noteWorldUnloaded(event.getWorld());

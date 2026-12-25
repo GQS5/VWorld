@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.3.0 - 2026-12-25
+
+### Fixed
+
+- **Folia: a player could freeze until the server restarted** when they were teleported into a world while it was being unloaded. VWorld now refuses to teleport into a world that is unloading, and checks for players, including those still on the way in, again right before closing the world.
+- **A player could hang on the loading screen** when they logged in to a world while it was being unloaded (Paper and Folia). The world now stays open until the login is done. If a big world is still saving after 15 seconds, the player is asked to try again instead of being let in.
+- **Folia: `/vworld portal ... close` had no effect.** Folia never fires the event VWorld relied on. The gate now works on the portal block itself, and it also stops players who ride through a portal or throw an ender pearl into it.
+- **Folia 1.21.4 to 1.21.8: a new Void world could get a spawn far away from its platform**, so players fell into the void. If you have such a world, run `/vworld world <world> spawn set 0 60 0`.
+- `/vworld world <world> delete` moved players out of worlds VWorld does not manage before it refused. It now refuses first.
+- `/vworld trash purge 1 confirm` run twice deleted two different worlds. A number now always means the entry from your last list.
+- Deleting a world failed when `plugins/` is on another disk than the worlds. The folder is now copied, and the original is only deleted once the copy is complete and recorded.
+- On 26.x, deleting a world could move a different folder of the same name to the trash.
+- A world whose unload was cancelled by another plugin disappeared from the list of loaded worlds.
+- A small memory leak: finished starter-platform tasks were kept until shutdown.
+
+### Added
+
+- World types `flat`, `nether` and `end`, with a safe spawn in new Nether and End worlds.
+- Optional seed: `/vworld create <name> <type> [seed]`.
+- `/vworld import` accepts a world folder that is not loaded, and loads it.
+- Folia 26.x: a 1.21 world folder is converted when you import it, as on Paper.
+- API: `createWorld(String, WorldKind, long)`, and the new `WorldKind` values.
+- `livetest/`: a test that starts a real server and joins it with a real player.
+
+### Changed
+
+- `messages.yml` version 9. Only lines you never edited are updated.
+- `worlds.yml` uses `registry-version: 2` once it holds a flat, nether or end world. VWorld 1.2.5 and older refuse such a file, so delete those worlds before you downgrade.
+- Deleting and restoring worlds no longer touches files on a server thread, so a large world causes no lag.
+- The jar is now reproducible: the same source gives the same SHA-256.
+- `WorldManager` was split up: folder lookup, trash, spawns and import checks have their own classes.
+
 ## 1.2.5 - 2026-12-16
 
 ### Fixed

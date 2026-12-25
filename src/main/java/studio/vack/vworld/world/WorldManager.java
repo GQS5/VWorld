@@ -1,9 +1,14 @@
 package studio.vack.vworld.world;
 
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.WorldCreator;
+import org.bukkit.WorldType;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import studio.vack.vworld.messages.MessageService;
 import studio.vack.vworld.api.WorldKind;
 import studio.vack.vworld.util.WorldNameValidator;
 import studio.vack.vworld.world.folia.Folia12111WorldBridge;
@@ -12,16 +17,16 @@ import studio.vack.vworld.world.folia.FoliaWorldBridge;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentSkipListSet;
@@ -31,28 +36,34 @@ import java.util.logging.Level;
 
 public final class WorldManager {
 
-    private static final DateTimeFormatter DELETE_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
+    private static final int DELETE_ATTEMPTS = 10;
+    private static final long DELETE_RETRY_TICKS = 5L;
+    private static final int INITIALISE_TIMEOUT_TICKS = 20 * 60;
 
     private final JavaPlugin plugin;
     private final WorldRegistry registry;
-    private final TrashStore trashStore;
+    private final TrashService trashService;
     private final Set<String> loadedWorldNames = new ConcurrentSkipListSet<>(String.CASE_INSENSITIVE_ORDER);
     /** Cached first world name so tab completion never touches the live world map. */
     private volatile String primaryWorldName;
-    /** Serialises trash mutations: the purge deletion can now run off the main thread. */
-    private final java.util.concurrent.atomic.AtomicBoolean trashMutation =
-            new java.util.concurrent.atomic.AtomicBoolean();
     /** Region-scheduled platform tasks, cancelled when the plugin shuts down. */
-    private final Set<io.papermc.paper.threadedregions.scheduler.ScheduledTask> platformTasks =
+    private final Set<ScheduledTask> platformTasks =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Keeps teleports into a world and unloads of that world apart. */
+    private final WorldTransitGuard transit = new WorldTransitGuard();
     private volatile Boolean folia;
 
     public WorldManager(JavaPlugin plugin, WorldRegistry registry) {
         this.plugin = plugin;
         this.registry = registry;
-        this.trashStore = new TrashStore(plugin.getDataFolder().toPath().resolve("trash"));
+        this.trashService = new TrashService(plugin, registry);
         Bukkit.getWorlds().forEach(world -> loadedWorldNames.add(world.getName()));
         this.primaryWorldName = primaryWorldNameFromServer();
+    }
+
+    /** Listener that keeps a world open while someone is logging in to it. */
+    public LoginGuard createLoginGuard(MessageService messages) {
+        return new LoginGuard(plugin, transit, messages);
     }
 
     /** Name of the server's first world, cached on the server thread. */
@@ -109,16 +120,17 @@ public final class WorldManager {
     }
 
     private World createOnFolia(String name, WorldKind kind, World.Environment environment,
-                                boolean generateStructures, boolean mustCreate, VoidPlatform platform) {
+                                boolean mustCreate, VoidPlatform platform, Long seed) {
         return FoliaWorldBridge.isSupported()
-                ? FoliaWorldBridge.createOrLoad(name, kind, environment, generateStructures, mustCreate, platform)
-                : Folia12111WorldBridge.createOrLoad(name, kind, environment, generateStructures, mustCreate, platform);
+                ? FoliaWorldBridge.createOrLoad(name, kind, environment, mustCreate, platform, seed)
+                : Folia12111WorldBridge.createOrLoad(name, kind, environment, mustCreate, platform, seed);
     }
 
-    private boolean unloadOnFolia(World world, boolean save) {
+    /** Discards a world that was just created; it is not saved. */
+    private boolean discardOnFolia(World world) {
         return FoliaWorldBridge.isSupported()
-                ? FoliaWorldBridge.unload(plugin, world, save)
-                : Folia12111WorldBridge.unload(plugin, world, save);
+                ? FoliaWorldBridge.discard(world)
+                : Folia12111WorldBridge.discard(world);
     }
 
     /** Whether runtime world lifecycle is usable at all (Paper, or Folia through the built-in bridge). */
@@ -153,107 +165,7 @@ public final class WorldManager {
     public boolean isLoadCandidate(String name) {
         WorldRecord record = registry.get(name).orElse(null);
         if (record == null || loadedWorldNames.contains(record.name())) return false;
-        return resolveWorldFolder(record.name()) != null;
-    }
-
-    /**
-     * Resolves the on-disk folder for a world on both storage layouts used by
-     * supported servers.
-     *
-     * <p>Paper 26.x stores every world as a dimension below the primary world
-     * folder ({@code world/dimensions/minecraft/<name>}), while the 1.21.x line
-     * keeps {@code <container>/<name>}. A loaded world always reports its real
-     * folder, which is preferred.</p>
-     *
-     * @return the normalized folder, or {@code null} when it does not exist.
-     */
-    public Path resolveWorldFolder(String name) {
-        World loaded = Bukkit.getWorld(name);
-        if (loaded != null) {
-            return loaded.getWorldFolder().toPath().toAbsolutePath().normalize();
-        }
-        Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-        Path legacy = findDirectoryIgnoringCase(container, name);
-        if (legacy != null && legacy.startsWith(container) && !legacy.equals(container)) {
-            return legacy;
-        }
-        World primary = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
-        if (primary != null) {
-            Path stem = modernDimensionStem(container, primary);
-            if (stem != null) {
-                Path modern = findDirectoryIgnoringCase(
-                        stem.resolve("dimensions").resolve("minecraft"), name);
-                if (modern != null) {
-                    return modern;
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * Resolves a direct child directory, falling back to a unique
-     * case-insensitive match. Folia lowercases dimension path names, so a world
-     * registered as {@code MyWorld} can live in {@code myworld} on a
-     * case-sensitive file system.
-     */
-    static Path findDirectoryIgnoringCase(Path parent, String name) {
-        if (parent == null || name == null || !Files.isDirectory(parent)) {
-            return null;
-        }
-        Path exact = parent.resolve(name);
-        if (Files.isDirectory(exact)) {
-            return exact;
-        }
-        List<Path> matches = new ArrayList<>();
-        try (var stream = Files.list(parent)) {
-            stream.filter(Files::isDirectory)
-                    .filter(path -> path.getFileName().toString().equalsIgnoreCase(name))
-                    .forEach(matches::add);
-        } catch (IOException exception) {
-            return null;
-        }
-        // Ambiguous names are rejected instead of guessing.
-        return matches.size() == 1 ? matches.get(0) : null;
-    }
-
-    /**
-     * Finds the directory that owns the Paper 26.x {@code dimensions/} tree, or
-     * {@code null} on the legacy layout. On Paper 26.x the primary world reports
-     * its dimension folder ({@code world/dimensions/minecraft/overworld}), so we
-     * walk up until we find the stem that actually owns {@code dimensions/}.
-     */
-    private Path modernDimensionStem(Path container, World primary) {
-        Path stem = primary.getWorldFolder().toPath().toAbsolutePath().normalize();
-        while (stem != null && stem.startsWith(container)
-                && !Files.isDirectory(stem.resolve("dimensions"))) {
-            if (stem.equals(container)) {
-                stem = null;
-            } else {
-                stem = stem.getParent();
-            }
-        }
-        return stem;
-    }
-
-    /**
-     * The folder a world would occupy if it existed now: its current folder when
-     * present, otherwise the location implied by the active storage layout.
-     */
-    public Path expectedWorldFolder(String name) {
-        Path existing = resolveWorldFolder(name);
-        if (existing != null) {
-            return existing;
-        }
-        Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-        World primary = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
-        if (primary != null) {
-            Path stem = modernDimensionStem(container, primary);
-            if (stem != null) {
-                return stem.resolve("dimensions").resolve("minecraft").resolve(name).normalize();
-            }
-        }
-        return container.resolve(name).normalize();
+        return WorldFolders.resolve(record.name()) != null;
     }
 
     public World getLoadedWorld(String name) {
@@ -269,7 +181,65 @@ public final class WorldManager {
     }
 
     public CompletableFuture<World> createWorldAsync(String name, WorldKind kind) {
-        return runLifecycle(() -> createWorldNow(name, kind));
+        return createWorldAsync(name, kind, null);
+    }
+
+    /**
+     * Creates a world and completes once its spawn is safe to stand on.
+     *
+     * @param seed the world seed, or {@code null} for a random one
+     */
+    public CompletableFuture<World> createWorldAsync(String name, WorldKind kind, Long seed) {
+        return runLifecycle(() -> createWorldNow(name, kind, seed))
+                .thenCompose(this::awaitInitialised)
+                .thenCompose(world -> prepareSpawn(world, kind));
+    }
+
+    private CompletableFuture<World> prepareSpawn(World world, WorldKind kind) {
+        if (kind != WorldKind.VOID) {
+            return WorldSpawns.prepare(plugin, world, kind).thenApply(ignored -> world);
+        }
+        // The server's own setup may have replaced the spawn set at creation.
+        Location spawn = world.getSpawnLocation();
+        int y = voidSpawnY(world, VoidPlatform.from(plugin.getConfig()));
+        if (spawn.getBlockX() != 0 || spawn.getBlockY() != y || spawn.getBlockZ() != 0) {
+            world.setSpawnLocation(0, y, 0, 0.0f);
+        }
+        return CompletableFuture.completedFuture(world);
+    }
+
+    private int voidSpawnY(World world, VoidPlatform platform) {
+        int spawnY = platform.enabled()
+                ? platform.spawnY()
+                : plugin.getConfig().getInt("settings.void-spawn-y", 80);
+        return Math.max(world.getMinHeight() + 1, Math.min(spawnY, world.getMaxHeight() - 2));
+    }
+
+    /** Completes on the global region once the server has finished setting the new world up. */
+    private CompletableFuture<World> awaitInitialised(World world) {
+        if (!isFoliaBridgeSupported() || Folia12111WorldBridge.isInitialised(world)) {
+            return CompletableFuture.completedFuture(world);
+        }
+        CompletableFuture<World> ready = new CompletableFuture<>();
+        int[] remaining = {INITIALISE_TIMEOUT_TICKS};
+        Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, task -> {
+            try {
+                boolean initialised = Folia12111WorldBridge.isInitialised(world);
+                if (!initialised && --remaining[0] > 0) {
+                    return;
+                }
+                if (!initialised) {
+                    plugin.getLogger().warning("World '" + world.getName()
+                            + "' is taking long to initialise; check its spawn before sending players there.");
+                }
+                task.cancel();
+                ready.complete(world);
+            } catch (Throwable failure) {
+                task.cancel();
+                ready.completeExceptionally(failure);
+            }
+        }, 1L, 1L);
+        return ready;
     }
 
     public CompletableFuture<World> loadWorldAsync(String name) {
@@ -277,7 +247,8 @@ public final class WorldManager {
     }
 
     /**
-     * Adopts an already loaded world on the platform lifecycle thread. The
+     * Adopts a loaded world, or loads and adopts an existing world folder, on
+     * the platform lifecycle thread. The
      * synchronous {@link #importWorld(String, WorldKind)} touches the live
      * Bukkit world map, so API callers must use this asynchronous form instead
      * of running it on an arbitrary thread.
@@ -299,7 +270,7 @@ public final class WorldManager {
     public CompletableFuture<DeleteOutcome> deleteManagedWorldAsync(String name) {
         CompletableFuture<DeleteOutcome> future = new CompletableFuture<>();
         runLifecycle(() -> {
-            startDelete(name, future, 0, 0);
+            startDelete(new DeleteJob(name, future), 0);
             return null;
         }).whenComplete((ignored, error) -> {
             // A lifecycle rejection (for example Folia without the bridge) never
@@ -311,80 +282,91 @@ public final class WorldManager {
         return future;
     }
 
-    private void startDelete(String name, CompletableFuture<DeleteOutcome> future, int attempt, int evicted) {
-        if (future.isDone()) {
+    /** One running deletion. Everything but the result is only used on the lifecycle thread. */
+    private static final class DeleteJob {
+        private final String name;
+        private final CompletableFuture<DeleteOutcome> result;
+        private final Set<UUID> evicted = new HashSet<>();
+        private Path folder;
+
+        private DeleteJob(String name, CompletableFuture<DeleteOutcome> result) {
+            this.name = name;
+            this.result = result;
+        }
+    }
+
+    /** Runs on the lifecycle thread: moves the players out, then unloads. */
+    private void startDelete(DeleteJob job, int attempt) {
+        if (job.result.isDone()) {
             return;
         }
         try {
-            World world = Bukkit.getWorld(name);
+            World world = Bukkit.getWorld(job.name);
             if (world == null) {
-                finishDelete(name, future, evicted);
+                finishDelete(job);
                 return;
             }
-            World primary = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
-            if (primary != null && primary.getUID().equals(world.getUID())
-                    && plugin.getConfig().getBoolean("settings.protect-primary-world", true)) {
-                future.completeExceptionally(new WorldOperationException(
-                        WorldOperationException.Code.PRIMARY_WORLD_PROTECTED,
-                        "The primary world is protected."));
-                return;
-            }
-            List<org.bukkit.entity.Player> players = new ArrayList<>(world.getPlayers());
+            requireManagedAndNotPrimary(job.name, world);
+            // Remember the real folder while the world can still name it: another
+            // folder of the same name may exist in the other storage layout.
+            job.folder = world.getWorldFolder().toPath();
+            List<Player> players = new ArrayList<>(world.getPlayers());
             if (players.isEmpty()) {
-                unloadForDelete(name, future, attempt, evicted);
+                unloadForDelete(job, attempt);
                 return;
             }
-            if (primary == null) {
-                future.completeExceptionally(new WorldOperationException(
-                        WorldOperationException.Code.WORLD_HAS_PLAYERS,
-                        "Cannot move players out: there is no primary world."));
-                return;
+            World primary = Bukkit.getWorlds().get(0);
+            if (primary.getUID().equals(world.getUID())) {
+                throw new WorldOperationException(WorldOperationException.Code.WORLD_HAS_PLAYERS,
+                        "Players cannot be moved out of the primary world.");
             }
-            org.bukkit.Location destination = primary.getSpawnLocation();
+            Location destination = primary.getSpawnLocation();
             List<CompletableFuture<Boolean>> moves = new ArrayList<>(players.size());
-            for (org.bukkit.entity.Player player : players) {
+            for (Player player : players) {
+                job.evicted.add(player.getUniqueId());
                 moves.add(player.teleportAsync(destination));
             }
             CompletableFuture.allOf(moves.toArray(CompletableFuture[]::new))
                     .whenComplete((ignored, error) -> {
                         if (error != null) {
-                            future.completeExceptionally(new WorldOperationException(
+                            job.result.completeExceptionally(new WorldOperationException(
                                     WorldOperationException.Code.WORLD_HAS_PLAYERS,
                                     "Players could not be moved out of the world.", unwrapCompletion(error)));
                             return;
                         }
-                        scheduleLifecycle(() -> unloadForDelete(name, future, 0, players.size()));
+                        scheduleLifecycle(() -> unloadForDelete(job, attempt));
                     });
         } catch (Throwable failure) {
-            future.completeExceptionally(failure);
+            job.result.completeExceptionally(failure);
         }
     }
 
-    private void unloadForDelete(String name, CompletableFuture<DeleteOutcome> future, int attempt, int evicted) {
-        if (future.isDone()) {
+    private void unloadForDelete(DeleteJob job, int attempt) {
+        if (job.result.isDone()) {
             return;
         }
-        unloadWorldAsync(name).whenComplete((unloaded, error) -> {
+        unloadWorldAsync(job.name).whenComplete((unloaded, error) -> {
             if (error == null && Boolean.TRUE.equals(unloaded)) {
-                scheduleLifecycle(() -> finishDelete(name, future, evicted));
+                scheduleLifecycle(() -> finishDelete(job));
                 return;
             }
             Throwable root = unwrapCompletion(error);
-            if (root instanceof WorldOperationException operation
-                    && operation.code() == WorldOperationException.Code.WORLD_HAS_PLAYERS
-                    && attempt < 3) {
-                // A just-finished async teleport can still be reflected in the
-                // world's player list for a tick; retry briefly.
+            WorldOperationException.Code code = root instanceof WorldOperationException operation
+                    ? operation.code() : null;
+            if (code == WorldOperationException.Code.NOT_LOADED) {
+                scheduleLifecycle(() -> finishDelete(job));
+                return;
+            }
+            boolean occupied = code == WorldOperationException.Code.WORLD_HAS_PLAYERS
+                    || code == WorldOperationException.Code.WORLD_BUSY;
+            if (occupied && attempt < DELETE_ATTEMPTS) {
+                // Someone entered meanwhile, a finished teleport is still listed
+                // for a tick, or another unload is running: start over shortly.
                 Bukkit.getGlobalRegionScheduler().runDelayed(plugin,
-                        task -> unloadForDelete(name, future, attempt + 1, evicted), 2L);
+                        task -> startDelete(job, attempt + 1), DELETE_RETRY_TICKS);
                 return;
             }
-            if (root instanceof WorldOperationException operation
-                    && operation.code() == WorldOperationException.Code.NOT_LOADED) {
-                scheduleLifecycle(() -> finishDelete(name, future, evicted));
-                return;
-            }
-            future.completeExceptionally(root != null
+            job.result.completeExceptionally(root != null
                     ? root
                     : new WorldOperationException(WorldOperationException.Code.WORLD_STILL_LOADED,
                             "The server refused to unload the world."));
@@ -392,29 +374,36 @@ public final class WorldManager {
     }
 
     /**
-     * Runs on the lifecycle thread: moves the folder to the trash and
-     * unregisters the world. Delete joins the same trash guard as restore and
-     * purge, so an in-flight purge can never delete a world between the folder
-     * move and the metadata write. The guard is only held briefly; if it is
-     * busy, the delete is retried on the next ticks instead of blocking.
+     * Runs on the lifecycle thread: hands the unloaded world to the trash. The
+     * trash runs one operation at a time, so while another one is busy the
+     * delete is retried on the next ticks instead of blocking.
      */
-    private void finishDelete(String name, CompletableFuture<DeleteOutcome> future, int evicted) {
-        if (future.isDone()) {
+    private void finishDelete(DeleteJob job) {
+        if (job.result.isDone()) {
             return;
         }
-        if (!trashMutation.compareAndSet(false, true)) {
-            Bukkit.getGlobalRegionScheduler().runDelayed(plugin,
-                    task -> finishDelete(name, future, evicted), 2L);
+        if (!trashService.tryLock()) {
+            Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> finishDelete(job), 2L);
             return;
         }
+        WorldRecord record;
+        Path folder;
         try {
-            Path trash = deleteWorld(name);
-            future.complete(new DeleteOutcome(evicted, trash));
-        } catch (Throwable failure) {
-            future.completeExceptionally(failure);
-        } finally {
-            trashMutation.set(false);
+            record = requireDeletable(job.name);
+            folder = job.folder != null ? job.folder : WorldFolders.resolve(record.name());
+        } catch (Throwable refused) {
+            trashService.unlock();
+            job.result.completeExceptionally(refused);
+            return;
         }
+        trashService.moveToTrash(record, folder).whenComplete((trash, error) -> {
+            if (error != null) {
+                job.result.completeExceptionally(unwrapCompletion(error));
+                return;
+            }
+            loadedWorldNames.remove(record.name());
+            job.result.complete(new DeleteOutcome(job.evicted.size(), trash));
+        });
     }
 
     private void scheduleLifecycle(Runnable runnable) {
@@ -434,43 +423,105 @@ public final class WorldManager {
     }
 
     public CompletableFuture<Boolean> unloadWorldAsync(String name) {
-        if (isFoliaBridgeSupported()) {
-            // Every Folia unload saves its regions without blocking the global
-            // thread: joining region-save futures on a tick thread can deadlock.
-            CompletableFuture<Boolean> outer = new CompletableFuture<>();
-            Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+        if (!isFoliaBridgeSupported()) {
+            return runLifecycle(() -> unloadWorldNow(name));
+        }
+        // Every Folia unload saves its regions without blocking the global
+        // thread: joining region-save futures on a tick thread can deadlock.
+        CompletableFuture<Boolean> outer = new CompletableFuture<>();
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            try {
+                World world = checkedWorldForUnload(name);
+                String worldName = world.getName();
+                transit.beginUnload(worldName);
+                CompletableFuture<Boolean> unloading;
                 try {
-                    World world = checkedWorldForUnload(name);
-                    CompletableFuture<Boolean> unloading = FoliaWorldBridge.isSupported()
+                    unloading = FoliaWorldBridge.isSupported()
                             ? FoliaWorldBridge.unloadAsync(plugin, world, true)
                             : Folia12111WorldBridge.unloadAsync(plugin, world, true);
-                    unloading.whenComplete((ok, error) -> {
-                        if (error != null) {
-                            outer.completeExceptionally(error);
-                        } else {
-                            if (Boolean.TRUE.equals(ok)) {
-                                loadedWorldNames.remove(world.getName());
-                            }
-                            outer.complete(ok);
-                        }
-                    });
                 } catch (Throwable failure) {
-                    outer.completeExceptionally(failure);
+                    unloading = CompletableFuture.failedFuture(failure);
                 }
-            });
-            return outer;
-        }
-        return runLifecycle(() -> unloadWorldNow(name));
+                unloading.whenComplete((ok, error) -> {
+                    transit.endUnload(worldName);
+                    if (error == null && Boolean.TRUE.equals(ok)) {
+                        loadedWorldNames.remove(worldName);
+                    } else {
+                        // The unload event already dropped the name, but the
+                        // world was kept.
+                        loadedWorldNames.add(worldName);
+                    }
+                    if (error != null) {
+                        outer.completeExceptionally(error);
+                    } else {
+                        outer.complete(ok);
+                    }
+                });
+            } catch (Throwable failure) {
+                outer.completeExceptionally(failure);
+            }
+        });
+        return outer;
     }
 
     /**
-     * Adopts an already loaded world into the registry without creating or
-     * moving anything on disk.
+     * Teleports a player to the spawn of a loaded world. The result is
+     * {@code false} when the server refused the teleport or the player left.
      *
-     * <p>The world must be loaded so the environment comes from the live world
-     * rather than from a guessed {@code level.dat} parse. The kind is supplied by
-     * the operator because a Void world is indistinguishable from a normal one
-     * once chunks exist.</p>
+     * <p>Fails with {@code NOT_LOADED} when the world is not loaded and with
+     * {@code WORLD_BUSY} when it is being unloaded. While the teleport runs, the
+     * world cannot be unloaded. May be called from any thread.</p>
+     */
+    public CompletableFuture<Boolean> teleportToSpawn(Player player, String worldName) {
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        // The world and its spawn belong to the global region; the teleport
+        // itself runs on the player's own entity scheduler.
+        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+            World world = Bukkit.getWorld(worldName);
+            if (world == null) {
+                result.completeExceptionally(new WorldOperationException(
+                        WorldOperationException.Code.NOT_LOADED, "World is not loaded."));
+                return;
+            }
+            WorldTransitGuard.Arrival arrival = transit.beginArrival(world.getName());
+            if (arrival == null) {
+                result.completeExceptionally(new WorldOperationException(
+                        WorldOperationException.Code.WORLD_BUSY, "World is being unloaded."));
+                return;
+            }
+            result.whenComplete((moved, error) -> transit.endArrival(arrival));
+            try {
+                Location destination = world.getSpawnLocation();
+                ScheduledTask scheduled = player.getScheduler().run(plugin, entityTask -> {
+                    try {
+                        player.teleportAsync(destination).whenComplete((moved, error) -> {
+                            if (error != null) {
+                                result.completeExceptionally(error);
+                            } else {
+                                result.complete(Boolean.TRUE.equals(moved));
+                            }
+                        });
+                    } catch (Throwable failure) {
+                        result.completeExceptionally(failure);
+                    }
+                }, () -> result.complete(false));
+                if (scheduled == null) {
+                    result.complete(false);
+                }
+            } catch (Throwable failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        return result;
+    }
+
+    /**
+     * Adopts a world into the registry. A loaded world is only registered; an
+     * unloaded folder is registered and then loaded, and unregistered again if
+     * it does not load. Existing files are never moved.
+     *
+     * <p>The operator supplies the kind because a Void world cannot be told from
+     * a normal one once chunks exist.</p>
      */
     public WorldRecord importWorld(String name, WorldKind kind) {
         String validation = WorldNameValidator.validate(name);
@@ -484,22 +535,79 @@ public final class WorldManager {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
                     "Runtime world lifecycle operations are not supported on Folia.");
         }
-        World world = Bukkit.getWorld(name);
-        if (world == null) {
-            throw new WorldOperationException(WorldOperationException.Code.NOT_LOADED,
-                    "World must be loaded before it can be imported.");
-        }
-        if (registry.contains(world.getName())) {
+        if (registry.contains(name)) {
             throw new WorldOperationException(WorldOperationException.Code.ALREADY_MANAGED,
                     "World is already registered.");
         }
-        Path folder = world.getWorldFolder().toPath().toAbsolutePath().normalize();
-        if (!Files.isDirectory(folder)) {
-            throw new WorldOperationException(WorldOperationException.Code.FOLDER_MISSING,
-                    "World folder does not exist.");
+        requireNotMoving(name);
+        World world = Bukkit.getWorld(name);
+        return world != null ? importLoaded(world, kind) : importFolder(name, kind);
+    }
+
+    private WorldRecord importLoaded(World world, WorldKind kind) {
+        // "normal" has always meant "server terrain" for any loaded dimension,
+        // so only an explicitly wrong nether/end type is refused.
+        if (kind.environment() != World.Environment.NORMAL && kind.environment() != world.getEnvironment()) {
+            throw new WorldOperationException(WorldOperationException.Code.TYPE_MISMATCH,
+                    "World is a " + world.getEnvironment() + " world.");
         }
         WorldRecord record = new WorldRecord(
                 world.getName(), kind, world.getEnvironment(), true, System.currentTimeMillis());
+        registerImport(record);
+        loadedWorldNames.add(world.getName());
+        return record;
+    }
+
+    private WorldRecord importFolder(String name, WorldKind kind) {
+        Path folder = WorldFolders.resolve(name);
+        if (folder == null) {
+            throw new WorldOperationException(WorldOperationException.Code.FOLDER_MISSING,
+                    "World folder does not exist.");
+        }
+        if (!ImportableFolder.isWorld(folder)) {
+            throw new WorldOperationException(WorldOperationException.Code.NOT_A_WORLD_FOLDER,
+                    "The folder does not contain a world.");
+        }
+        if (!ImportableFolder.matches(folder, kind.environment())) {
+            throw new WorldOperationException(WorldOperationException.Code.TYPE_MISMATCH,
+                    "The folder holds another dimension.");
+        }
+        if (ImportableFolder.storedId(folder).map(Bukkit::getWorld).isPresent()) {
+            throw new WorldOperationException(WorldOperationException.Code.DUPLICATE_WORLD_ID,
+                    "The folder is a copy of a loaded world and still has its id.");
+        }
+        WorldRecord record = new WorldRecord(folder.getFileName().toString(), kind, kind.environment(),
+                true, System.currentTimeMillis());
+        registerImport(record);
+        try {
+            loadWorldNow(record.name());
+            return record;
+        } catch (RuntimeException loadFailure) {
+            try {
+                registry.unregister(record.name());
+            } catch (IOException | RuntimeException cleanupFailure) {
+                loadFailure.addSuppressed(cleanupFailure);
+            }
+            throw loadFailure;
+        }
+    }
+
+    /** Unloaded, unmanaged world folders that {@code import} would accept by name. */
+    public List<String> findImportableFolders() {
+        List<String> names = new ArrayList<>();
+        try (var folders = Files.list(Bukkit.getWorldContainer().toPath())) {
+            folders.filter(ImportableFolder::isWorld)
+                    .map(folder -> folder.getFileName().toString())
+                    .filter(name -> WorldNameValidator.validate(name) == null)
+                    .filter(name -> !registry.contains(name) && !loadedWorldNames.contains(name))
+                    .forEach(names::add);
+        } catch (IOException | java.io.UncheckedIOException unreadable) {
+            return List.of();
+        }
+        return names;
+    }
+
+    private void registerImport(WorldRecord record) {
         try {
             registry.register(record);
         } catch (IllegalStateException alreadyRegistered) {
@@ -509,25 +617,10 @@ public final class WorldManager {
             throw new WorldOperationException(WorldOperationException.Code.REGISTRY_SAVE_FAILED,
                     "World import could not be persisted.", persistenceFailure);
         }
-        loadedWorldNames.add(world.getName());
-        return record;
     }
 
-    /**
-     * Removes a managed world. The folder is first moved into
-     * {@code plugins/VWorld/trash/} so the operator can restore it; only after
-     * that move succeeds is the registry entry removed. A failed registry write
-     * moves the folder back, and an incomplete restore is reported as critical.
-     *
-     * @return the trash folder, or {@code null} when the world had no folder.
-     * @throws WorldOperationException when the world is loaded, protected, or a
-     *                                 move/persistence step fails.
-     */
-    public Path deleteWorld(String name) {
-        if (isFolia() && !isFoliaBridgeSupported()) {
-            throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
-                    "Runtime world lifecycle operations are not supported on Folia.");
-        }
+    /** The record of an unloaded world that may be moved to the trash. */
+    private WorldRecord requireDeletable(String name) {
         WorldRecord record = registry.get(name)
                 .orElseThrow(() -> new WorldOperationException(WorldOperationException.Code.NOT_MANAGED,
                         "World is not registered by VWorld."));
@@ -541,261 +634,52 @@ public final class WorldManager {
             throw new WorldOperationException(WorldOperationException.Code.PRIMARY_WORLD_PROTECTED,
                     "The primary world is protected.");
         }
-
-        Path folder = resolveWorldFolder(record.name());
-        Path trash = null;
-        if (folder != null) {
-            Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-            Path normalized = folder.toAbsolutePath().normalize();
-            if (!normalized.startsWith(container) || normalized.equals(container)) {
-                throw new WorldOperationException(WorldOperationException.Code.DELETE_FAILED,
-                        "Refusing to touch a world folder outside the server container.");
-            }
-            Path trashRoot = trashStore.trashRoot();
-            String stamp = LocalDateTime.now().format(DELETE_STAMP);
-            Path target = trashRoot.resolve(record.name() + "-" + stamp + "-" + System.nanoTime());
-            String originalPath = TrashStore.relativeToContainer(container, normalized).orElse(null);
-            long deletedAt = System.currentTimeMillis();
-            try {
-                Files.createDirectories(trashRoot);
-                Files.move(normalized, target);
-            } catch (IOException moveFailure) {
-                throw new WorldOperationException(WorldOperationException.Code.DELETE_FAILED,
-                        "World folder could not be moved to the trash directory.", moveFailure);
-            }
-            trash = target;
-            try {
-                trashStore.writeMetadata(target, new TrashMetadata(
-                        record.name(), record.kind(), record.environment(), record.autoLoad(),
-                        record.createdAt(), deletedAt, originalPath));
-            } catch (IOException metadataFailure) {
-                try {
-                    Files.move(target, normalized);
-                    trash = null;
-                    deleteTrashMetadataQuietly(target);
-                } catch (IOException restoreFailure) {
-                    metadataFailure.addSuppressed(restoreFailure);
-                    throw new WorldOperationException(WorldOperationException.Code.ROLLBACK_FAILED,
-                            "World folder was moved to trash but its restore metadata could not be written, and the folder could not be moved back.",
-                            metadataFailure);
-                }
-                throw new WorldOperationException(WorldOperationException.Code.DELETE_FAILED,
-                        "World folder was moved back because its trash restore metadata could not be written.",
-                        metadataFailure);
-            }
-        }
-
-        try {
-            registry.unregister(record.name());
-        } catch (IOException persistenceFailure) {
-            if (trash != null) {
-                try {
-                    Files.move(trash, folder);
-                    deleteTrashMetadataQuietly(trash);
-                    trash = null;
-                } catch (IOException restoreFailure) {
-                    persistenceFailure.addSuppressed(restoreFailure);
-                    throw new WorldOperationException(WorldOperationException.Code.ROLLBACK_FAILED,
-                            "Registry save failed and the world folder could not be restored from trash.",
-                            persistenceFailure);
-                }
-            }
-            throw new WorldOperationException(WorldOperationException.Code.REGISTRY_SAVE_FAILED,
-                    "World could not be removed from the registry.", persistenceFailure);
-        }
-        loadedWorldNames.remove(record.name());
-        return trash;
+        return record;
     }
 
-    /** The trash root directory ({@code plugins/VWorld/trash/}). */
-    public Path getTrashRoot() {
-        return trashStore.trashRoot();
+    /** Refuses to create or load a world while its folder is moving into or out of the trash. */
+    private void requireNotMoving(String name) {
+        if (trashService.isMoving(name)) {
+            throw new WorldOperationException(WorldOperationException.Code.WORLD_BUSY,
+                    "The world folder is being moved.");
+        }
     }
 
     /** Lists every entry currently in the trash, newest deletion first. */
     public List<TrashEntry> listTrashEntries() throws IOException {
-        return trashStore.listEntries();
+        return trashService.list();
     }
 
-    /**
-     * Restores a trashed world folder to its original location. When readable
-     * metadata is present the world is registered again with its original kind,
-     * environment, auto-load flag and creation time; the world is <em>not</em>
-     * loaded. Legacy entries without metadata have their folder restored but
-     * are deliberately not guessed into the registry.
-     *
-     * @return the restored entry, with {@code folder} pointing at the restored location
-     */
+    /** Restores one trash entry and registers it again; the world is not loaded. */
     public TrashEntry restoreTrashEntry(String selector) {
-        if (!trashMutation.compareAndSet(false, true)) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_RESTORE_FAILED,
-                    "Another trash operation is still running; try again when it finishes.");
-        }
-        try {
-            return restoreTrashEntryNow(selector);
-        } finally {
-            trashMutation.set(false);
-        }
+        return trashService.restore(selector);
     }
 
-    private TrashEntry restoreTrashEntryNow(String selector) {
-        TrashEntry entry = resolveTrashEntry(selector, WorldOperationException.Code.TRASH_RESTORE_FAILED);
-        if (!trashStore.isTrashEntryFolder(entry.folder())) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
-                    "Trash entry folder is missing.");
-        }
-        String invalid = WorldNameValidator.validate(entry.worldName());
-        if (invalid != null) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_TARGET_INVALID, invalid);
-        }
-        if (Bukkit.getWorld(entry.worldName()) != null || loadedWorldNames.contains(entry.worldName())) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_WORLD_LOADED,
-                    "World is already loaded.");
-        }
-        if (registry.contains(entry.worldName())) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_WORLD_MANAGED,
-                    "World is already registered.");
-        }
-        Path target = resolveRestoreTarget(entry);
-        if (Files.exists(target)) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_TARGET_EXISTS,
-                    "The original world folder location already exists.");
-        }
-        try {
-            Path parent = target.getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.move(entry.folder(), target);
-        } catch (IOException moveFailure) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_RESTORE_FAILED,
-                    "Trash folder could not be moved back to its original location.", moveFailure);
-        }
-        TrashEntry restored = entry.withFolder(target);
-        if (!entry.canRegister()) {
-            plugin.getLogger().warning("Restored legacy trash entry '" + entry.id()
-                    + "' without registering it because no readable trash metadata is present.");
-            return restored;
-        }
-        try {
-            registry.register(new WorldRecord(entry.worldName(), entry.kind(), entry.environment(),
-                    entry.autoLoad(), entry.createdAt()));
-        } catch (IllegalStateException alreadyRegistered) {
-            moveTrashFolderBack(entry, target, alreadyRegistered);
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_WORLD_MANAGED,
-                    "World is already registered.", alreadyRegistered);
-        } catch (IOException | RuntimeException registrationFailure) {
-            moveTrashFolderBack(entry, target, registrationFailure);
-            throw new WorldOperationException(WorldOperationException.Code.REGISTRY_SAVE_FAILED,
-                    "Restored world folder could not be registered.", registrationFailure);
-        }
-        deleteTrashMetadataQuietly(entry.folder());
-        loadedWorldNames.remove(entry.worldName());
-        return restored;
+    /** Restores one trash entry; the file work runs on the async scheduler. */
+    public CompletableFuture<TrashEntry> restoreTrashEntryAsync(String selector) {
+        CompletableFuture<TrashEntry> result = new CompletableFuture<>();
+        Bukkit.getGlobalRegionScheduler().run(plugin, task ->
+                trashService.restoreAsync(selector).whenComplete((restored, error) -> {
+                    if (error != null) {
+                        result.completeExceptionally(unwrapCompletion(error));
+                    } else {
+                        result.complete(restored);
+                    }
+                }));
+        return result;
     }
 
-    /**
-     * Permanently deletes one trash entry. Only a verified direct child of the
-     * trash root (and its sibling metadata file) can be removed; a live world
-     * folder is never a valid target.
-     */
+    /** Permanently deletes one trash entry on the calling thread. */
     public TrashEntry purgeTrashEntry(String selector) {
-        if (!trashMutation.compareAndSet(false, true)) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_PURGE_FAILED,
-                    "Another trash operation is still running; try again when it finishes.");
-        }
-        try {
-            return purgeTrashEntryNow(selector);
-        } finally {
-            trashMutation.set(false);
-        }
+        return trashService.purge(selector);
     }
 
-    /**
-     * Purges a trash entry on the async scheduler. Deleting a large world tree
-     * can take seconds, so it must not block a server tick. Restore and purge
-     * are serialised by an internal guard because they move or delete the same
-     * folders.
-     */
+    /** Permanently deletes one trash entry on the async scheduler. */
     public CompletableFuture<TrashEntry> purgeTrashEntryAsync(String selector) {
-        CompletableFuture<TrashEntry> future = new CompletableFuture<>();
-        Bukkit.getAsyncScheduler().runNow(plugin, task -> {
-            try {
-                future.complete(purgeTrashEntry(selector));
-            } catch (Throwable failure) {
-                future.completeExceptionally(failure);
-            }
-        });
-        return future;
+        return trashService.purgeAsync(selector);
     }
 
-    private TrashEntry purgeTrashEntryNow(String selector) {
-        TrashEntry entry = resolveTrashEntry(selector, WorldOperationException.Code.TRASH_PURGE_FAILED);
-        if (!trashStore.isTrashEntryFolder(entry.folder())) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_ENTRY_NOT_FOUND,
-                    "Trash entry folder is missing.");
-        }
-        try {
-            TrashStore.deleteRecursively(entry.folder());
-        } catch (IOException deleteFailure) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_PURGE_FAILED,
-                    "Trash entry could not be permanently deleted.", deleteFailure);
-        }
-        deleteTrashMetadataQuietly(entry.folder());
-        return entry;
-    }
-
-    private TrashEntry resolveTrashEntry(String selector, WorldOperationException.Code ioFailureCode) {
-        try {
-            return trashStore.resolve(selector);
-        } catch (IOException exception) {
-            throw new WorldOperationException(ioFailureCode,
-                    "Could not read the trash directory.", exception);
-        }
-    }
-
-    private Path resolveRestoreTarget(TrashEntry entry) {
-        Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
-        Path target;
-        if (entry.originalPath() != null && !entry.originalPath().isBlank()) {
-            target = TrashStore.resolveOriginalPath(container, entry)
-                    .orElseThrow(() -> new WorldOperationException(
-                            WorldOperationException.Code.TRASH_TARGET_INVALID,
-                            "Recorded original folder path is invalid."));
-        } else {
-            target = expectedWorldFolder(entry.worldName());
-        }
-        Path normalized = target.toAbsolutePath().normalize();
-        Path fileName = normalized.getFileName();
-        if (!normalized.startsWith(container) || normalized.equals(container) || fileName == null
-                || !fileName.toString().equalsIgnoreCase(entry.worldName())) {
-            throw new WorldOperationException(WorldOperationException.Code.TRASH_TARGET_INVALID,
-                    "Restore target is not a valid world folder inside the server container.");
-        }
-        return normalized;
-    }
-
-    private void moveTrashFolderBack(TrashEntry entry, Path restoredTarget, Throwable failure) {
-        try {
-            Files.move(restoredTarget, entry.folder());
-        } catch (IOException rollbackFailure) {
-            failure.addSuppressed(rollbackFailure);
-            throw new WorldOperationException(WorldOperationException.Code.ROLLBACK_FAILED,
-                    "Restored world folder could not be moved back to trash after registration failed.",
-                    failure);
-        }
-    }
-
-    private void deleteTrashMetadataQuietly(Path trashFolder) {
-        try {
-            trashStore.deleteMetadata(trashFolder);
-        } catch (IOException exception) {
-            plugin.getLogger().log(Level.WARNING,
-                    "Could not delete trash metadata beside '" + trashFolder.getFileName() + "'.", exception);
-        }
-    }
-
-    private World createWorldNow(String name, WorldKind kind) {
+    private World createWorldNow(String name, WorldKind kind, Long seed) {
         String validation = WorldNameValidator.validate(name);
         if (validation != null) {
             throw new WorldOperationException(WorldOperationException.Code.INVALID_NAME, validation);
@@ -810,12 +694,14 @@ public final class WorldManager {
             throw new WorldOperationException(WorldOperationException.Code.ALREADY_MANAGED, "World is already registered.");
         }
 
+        requireNotMoving(name);
+
         Path container = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
         Path worldFolder = container.resolve(name).normalize();
         if (!worldFolder.startsWith(container)) {
             throw new WorldOperationException(WorldOperationException.Code.INVALID_NAME, "World path is not valid.");
         }
-        if (resolveWorldFolder(name) != null) {
+        if (WorldFolders.resolve(name) != null) {
             throw new WorldOperationException(WorldOperationException.Code.FOLDER_EXISTS, "World folder already exists.");
         }
 
@@ -823,15 +709,9 @@ public final class WorldManager {
         VoidPlatform platform = kind == WorldKind.VOID
                 ? VoidPlatform.from(plugin.getConfig()) : VoidPlatform.disabled();
         if (isFoliaBridgeSupported()) {
-            world = createOnFolia(name, kind, World.Environment.NORMAL, kind == WorldKind.NORMAL, true, platform);
+            world = createOnFolia(name, kind, kind.environment(), true, platform, seed);
         } else {
-            WorldCreator creator = new WorldCreator(name)
-                    .environment(World.Environment.NORMAL)
-                    .generateStructures(kind == WorldKind.NORMAL);
-            if (kind == WorldKind.VOID) {
-                creator.generator(new VoidWorldGenerator(platform));
-            }
-            world = creator.createWorld();
+            world = createOnPaper(name, kind, kind.environment(), platform, seed);
         }
         if (world == null) {
             throw new IllegalStateException("The server returned no World after creation.");
@@ -843,12 +723,7 @@ public final class WorldManager {
 
         try {
             if (kind == WorldKind.VOID) {
-                int spawnY = platform.enabled()
-                        ? platform.spawnY()
-                        : plugin.getConfig().getInt("settings.void-spawn-y", 80);
-                spawnY = Math.max(world.getMinHeight() + 1,
-                        Math.min(spawnY, world.getMaxHeight() - 2));
-                if (!world.setSpawnLocation(0, spawnY, 0, 0.0f)) {
+                if (!world.setSpawnLocation(0, voidSpawnY(world, platform), 0, 0.0f)) {
                     throw new IllegalStateException("The server rejected the initial Void world spawn location.");
                 }
             }
@@ -866,7 +741,7 @@ public final class WorldManager {
             registry.register(new WorldRecord(
                     name,
                     kind,
-                    World.Environment.NORMAL,
+                    kind.environment(),
                     true,
                     System.currentTimeMillis()
             ));
@@ -890,16 +765,33 @@ public final class WorldManager {
         return world;
     }
 
+    private static World createOnPaper(String name, WorldKind kind, World.Environment environment,
+                                       VoidPlatform platform, Long seed) {
+        WorldCreator creator = new WorldCreator(name)
+                .environment(environment)
+                .generateStructures(kind.generatesStructures());
+        if (seed != null) {
+            creator.seed(seed);
+        }
+        if (kind == WorldKind.VOID) {
+            creator.generator(new VoidWorldGenerator(platform));
+        } else if (kind == WorldKind.FLAT) {
+            creator.type(WorldType.FLAT).generatorSettings(FlatWorldSettings.JSON);
+        }
+        return creator.createWorld();
+    }
+
     private World loadWorldNow(String name) {
         WorldRecord record = registry.get(name)
                 .orElseThrow(() -> new WorldOperationException(WorldOperationException.Code.NOT_MANAGED,
                         "World is not registered by VWorld."));
+        requireNotMoving(record.name());
         World alreadyLoaded = Bukkit.getWorld(record.name());
         if (alreadyLoaded != null) {
             throw new WorldOperationException(WorldOperationException.Code.ALREADY_LOADED, "World is already loaded.");
         }
 
-        if (!isFoliaBridgeSupported() && resolveWorldFolder(record.name()) == null) {
+        if (!isFoliaBridgeSupported() && WorldFolders.resolve(record.name()) == null) {
             throw new WorldOperationException(WorldOperationException.Code.FOLDER_MISSING, "World folder does not exist.");
         }
 
@@ -907,16 +799,9 @@ public final class WorldManager {
         VoidPlatform platform = record.kind() == WorldKind.VOID
                 ? VoidPlatform.from(plugin.getConfig()) : VoidPlatform.disabled();
         if (isFoliaBridgeSupported()) {
-            world = createOnFolia(record.name(), record.kind(), record.environment(),
-                    record.kind() == WorldKind.NORMAL, false, platform);
+            world = createOnFolia(record.name(), record.kind(), record.environment(), false, platform, null);
         } else {
-            WorldCreator creator = new WorldCreator(record.name())
-                    .environment(record.environment())
-                    .generateStructures(record.kind() == WorldKind.NORMAL);
-            if (record.kind() == WorldKind.VOID) {
-                creator.generator(new VoidWorldGenerator(platform));
-            }
-            world = creator.createWorld();
+            world = createOnPaper(record.name(), record.kind(), record.environment(), platform, null);
         }
         if (world == null) {
             throw new IllegalStateException("The server returned no World after loading.");
@@ -936,12 +821,21 @@ public final class WorldManager {
             return;
         }
         try {
-            platform.ensure(plugin, world, platformTasks::add);
-            platform.ensureSpawn(plugin, world, platformTasks::add);
+            platform.ensure(plugin, world, this::trackPlatformTask);
+            platform.ensureSpawn(plugin, world, this::trackPlatformTask);
         } catch (RuntimeException failure) {
             plugin.getLogger().log(Level.WARNING,
                     "Could not schedule the Void starter platform for '" + world.getName() + "'.", failure);
         }
+    }
+
+    /** Remembers a task for {@link #shutdown()} and forgets the ones that already ran. */
+    private void trackPlatformTask(ScheduledTask task) {
+        platformTasks.removeIf(known -> switch (known.getExecutionState()) {
+            case FINISHED, CANCELLED -> true;
+            default -> false;
+        });
+        platformTasks.add(task);
     }
 
     /**
@@ -950,26 +844,28 @@ public final class WorldManager {
      * individually; must be called before the plugin is disabled.
      */
     public void shutdown() {
-        for (io.papermc.paper.threadedregions.scheduler.ScheduledTask task : platformTasks) {
+        for (ScheduledTask task : platformTasks) {
             task.cancel();
         }
         platformTasks.clear();
     }
 
-    private World checkedWorldForUnload(String name) {
-        World world = Bukkit.getWorld(name);
-        // Protect the primary world before the registry check so an explicit
-        // unload of the server's main world reports the real reason.
-        if (world != null && plugin.getConfig().getBoolean("settings.protect-primary-world", true)) {
-            World primary = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
-            if (primary != null && primary.getUID().equals(world.getUID())) {
-                throw new WorldOperationException(WorldOperationException.Code.PRIMARY_WORLD_PROTECTED,
-                        "The primary world is protected.");
-            }
+    /** Refuses the protected primary world first, so it reports the real reason, then unmanaged worlds. */
+    private void requireManagedAndNotPrimary(String name, World world) {
+        if (world != null && plugin.getConfig().getBoolean("settings.protect-primary-world", true)
+                && Bukkit.getWorlds().get(0).getUID().equals(world.getUID())) {
+            throw new WorldOperationException(WorldOperationException.Code.PRIMARY_WORLD_PROTECTED,
+                    "The primary world is protected.");
         }
         if (!registry.contains(name)) {
-            throw new WorldOperationException(WorldOperationException.Code.NOT_MANAGED, "World is not registered by VWorld.");
+            throw new WorldOperationException(WorldOperationException.Code.NOT_MANAGED,
+                    "World is not registered by VWorld.");
         }
+    }
+
+    private World checkedWorldForUnload(String name) {
+        World world = Bukkit.getWorld(name);
+        requireManagedAndNotPrimary(name, world);
         if (world == null) {
             throw new WorldOperationException(WorldOperationException.Code.NOT_LOADED, "World is not loaded.");
         }
@@ -982,13 +878,18 @@ public final class WorldManager {
 
     private boolean unloadWorldNow(String name) {
         World world = checkedWorldForUnload(name);
-        boolean unloaded = isFoliaBridgeSupported()
-                ? unloadOnFolia(world, true)
-                : Bukkit.unloadWorld(world, true);
-        if (unloaded) {
-            loadedWorldNames.remove(world.getName());
+        transit.beginUnload(world.getName());
+        try {
+            boolean unloaded = Bukkit.unloadWorld(world, true);
+            if (unloaded) {
+                loadedWorldNames.remove(world.getName());
+            } else {
+                loadedWorldNames.add(world.getName());
+            }
+            return unloaded;
+        } finally {
+            transit.endUnload(world.getName());
         }
-        return unloaded;
     }
 
     /** Rolls back a world folder created by the immediately preceding create operation. */
@@ -996,7 +897,7 @@ public final class WorldManager {
         try {
             boolean unloaded;
             if (isFoliaBridgeSupported()) {
-                unloaded = unloadOnFolia(world, false);
+                unloaded = discardOnFolia(world);
             } else {
                 unloaded = Bukkit.unloadWorld(world, false);
                 if (!unloaded) {
@@ -1035,7 +936,7 @@ public final class WorldManager {
             if (!record.autoLoad() || Bukkit.getWorld(record.name()) != null) {
                 continue;
             }
-            if (!isFoliaBridgeSupported() && resolveWorldFolder(record.name()) == null) {
+            if (!isFoliaBridgeSupported() && WorldFolders.resolve(record.name()) == null) {
                 // A registered world whose folder was removed by hand must not
                 // produce a full stack trace on every startup.
                 plugin.getLogger().warning("Skipping auto-load of managed world '" + record.name()

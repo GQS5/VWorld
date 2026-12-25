@@ -1,5 +1,6 @@
 package studio.vack.vworld;
 
+import org.bukkit.World;
 import org.junit.jupiter.api.Test;
 import studio.vack.vworld.api.WorldKind;
 
@@ -14,8 +15,15 @@ class WorldKindTest {
     }
 
     @Test
+    void everyKindKnowsItsDimension() {
+        assertEquals(World.Environment.NORMAL, WorldKind.parse("flat").environment());
+        assertEquals(World.Environment.NETHER, WorldKind.parse("nether").environment());
+        assertEquals(World.Environment.THE_END, WorldKind.parse("End").environment());
+    }
+
+    @Test
     void rejectsUnknownKinds() {
-        assertThrows(IllegalArgumentException.class, () -> WorldKind.parse("flat"));
+        assertThrows(IllegalArgumentException.class, () -> WorldKind.parse("amplified"));
         assertThrows(IllegalArgumentException.class, () -> WorldKind.parse(null));
     }
 }

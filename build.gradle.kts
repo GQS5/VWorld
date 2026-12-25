@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "studio.vack"
-version = "1.2.5"
+version = "1.3.0"
 
 repositories {
     mavenCentral()
@@ -36,4 +36,10 @@ tasks.test {
 tasks.jar {
     archiveBaseName.set("VWorld")
     archiveVersion.set(project.version.toString())
+}
+
+// The same source always gives the same bytes, so a published hash can be checked.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }

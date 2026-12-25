@@ -30,8 +30,11 @@ import java.util.logging.Logger;
 /** Persistent metadata for worlds created and managed by VWorld. */
 public final class WorldRegistry {
 
-    /** Schema version written to {@code worlds.yml}. Files without a stamp are treated as version 1. */
-    public static final int CURRENT_VERSION = 1;
+    /**
+     * Newest schema this build reads. Version 2 added the flat, nether and end
+     * types. Files without a stamp are treated as version 1.
+     */
+    public static final int CURRENT_VERSION = 2;
     public static final String VERSION_KEY = "registry-version";
 
     private static final DateTimeFormatter BACKUP_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
@@ -259,6 +262,16 @@ public final class WorldRegistry {
         }
     }
 
+    /**
+     * The oldest schema that can hold these records, so a server that uses no
+     * new world type can still go back to an older VWorld.
+     */
+    private static int requiredVersion(Collection<WorldRecord> records) {
+        boolean legacyOnly = records.stream().allMatch(record ->
+                record.kind() == WorldKind.VOID || record.kind() == WorldKind.NORMAL);
+        return legacyOnly ? 1 : CURRENT_VERSION;
+    }
+
     private void persist(Map<String, WorldRecord> candidate) throws IOException {
         ensureLoaded();
         verifyExistingFileBeforeWrite();
@@ -268,7 +281,7 @@ public final class WorldRegistry {
         }
 
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set(VERSION_KEY, CURRENT_VERSION);
+        yaml.set(VERSION_KEY, requiredVersion(candidate.values()));
         if (candidate.isEmpty()) {
             // Write an explicit empty section so an emptied registry reloads as
             // empty instead of looking like a truncated file.

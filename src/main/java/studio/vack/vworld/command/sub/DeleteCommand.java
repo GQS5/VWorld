@@ -72,6 +72,7 @@ public final class DeleteCommand extends BaseCommand {
                 case PRIMARY_WORLD_PROTECTED -> send(sender, "primary-world-protected");
                 case NOT_MANAGED -> send(sender, "world-not-managed", Map.of("world", name));
                 case UNSUPPORTED -> send(sender, "folia-world-lifecycle-unsupported");
+                case WORLD_BUSY -> send(sender, "world-busy", Map.of("world", name));
                 case WORLD_HAS_PLAYERS, WORLD_STILL_LOADED ->
                         send(sender, "world-delete-not-unloaded", Map.of("world", name));
                 case ROLLBACK_FAILED -> {

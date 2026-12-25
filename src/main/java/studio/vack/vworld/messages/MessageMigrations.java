@@ -25,7 +25,7 @@ public final class MessageMigrations {
 
     public static final String VERSION_KEY = "messages-version";
     /** Bumped whenever the bundled messages change in a way existing files must adopt. */
-    public static final int CURRENT_VERSION = 8;
+    public static final int CURRENT_VERSION = 9;
 
     /** Previous bundled defaults, used to restyle untouched messages only. */
     private static final String PREVIOUS_BUNDLE = "/messages-v5.yml";
@@ -33,6 +33,8 @@ public final class MessageMigrations {
     private static final String VERSION_SIX_BUNDLE = "/messages-v6.yml";
     /** Version 7 defaults, used to adopt the wording polished in version 8. */
     private static final String VERSION_SEVEN_BUNDLE = "/messages-v7.yml";
+    /** Version 8 defaults, used to adopt the new world types in version 9. */
+    private static final String VERSION_EIGHT_BUNDLE = "/messages-v8.yml";
 
     private static final String LEGACY_WORLD_DELETED =
             "&aWorld &b{world} &awas removed from VWorld and its folder was moved to &fplugins/VWorld/trash/{trash}&a. Delete that folder when you are sure.";
@@ -75,6 +77,18 @@ public final class MessageMigrations {
         // still match the version-7 default are replaced.
         if (messages.getInt(VERSION_KEY, 0) < 8 && targetVersion >= 8) {
             changed |= adoptChangedDefaults(messages, bundled, VERSION_SEVEN_BUNDLE);
+        }
+
+        // Version 9 adds world types, seeds and folder import. The help block is
+        // replaced only when the operator never edited it.
+        if (messages.getInt(VERSION_KEY, 0) < 9 && targetVersion >= 9) {
+            changed |= adoptChangedDefaults(messages, bundled, VERSION_EIGHT_BUNDLE);
+            YamlConfiguration previous = loadBundle(VERSION_EIGHT_BUNDLE);
+            if (previous != null && messages.getStringList("messages.help")
+                    .equals(previous.getStringList("messages.help"))) {
+                messages.set("messages.help", bundled.getStringList("messages.help"));
+                changed = true;
+            }
         }
 
         String newHeader = bundled.getString("messages.worlds-header");

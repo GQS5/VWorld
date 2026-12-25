@@ -72,6 +72,14 @@ public interface VWorldApi {
     /** Creates a world of the given kind and completes with the loaded world. */
     CompletableFuture<World> createWorld(String worldName, WorldKind kind);
 
+    /**
+     * Creates a world with a fixed seed. The default keeps older implementations
+     * linking and fails rather than silently using another seed.
+     */
+    default CompletableFuture<World> createWorld(String worldName, WorldKind kind, long seed) {
+        return CompletableFuture.failedFuture(unsupported());
+    }
+
     /** Creates an empty Void world. */
     CompletableFuture<World> createVoidWorld(String worldName);
 
@@ -88,7 +96,10 @@ public interface VWorldApi {
         return CompletableFuture.failedFuture(unsupported());
     }
 
-    /** Adopts an already loaded world into VWorld management. */
+    /**
+     * Adopts a loaded world into VWorld management, or loads and adopts an
+     * existing world folder.
+     */
     default CompletableFuture<WorldInfo> importWorld(String worldName, WorldKind kind) {
         return CompletableFuture.failedFuture(unsupported());
     }
@@ -165,7 +176,7 @@ public interface VWorldApi {
 
     /**
      * Teleports a player to the named loaded world's spawn.
-     * Completes with {@code false} when the world is not loaded.
+     * Completes with {@code false} when the world is not loaded or is being unloaded.
      */
     default CompletableFuture<Boolean> teleportPlayer(Player player, String worldName) {
         return CompletableFuture.failedFuture(unsupported());

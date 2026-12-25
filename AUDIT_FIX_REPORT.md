@@ -1,11 +1,11 @@
-# VWorld 1.0.0 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Audit Fix Report
+# VWorld 1.0.0 — Audit Fix Report
 
 ## High severity
 
-1. **Corrupt registry data loss** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â fixed. `worlds.yml` is parsed with strict loading and entry validation. Invalid files are copied to a timestamped `.bak` file, and VWorld refuses to start or write the registry. If backup creation fails, it still fails closed.
-2. **In-memory/disk state divergence** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â fixed. Registry changes are written to a same-directory temporary file and committed with an atomic move. The in-memory immutable snapshot changes only after the move succeeds. If atomic replacement is unsupported, VWorld refuses the write.
-3. **World creation rollback** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â fixed in the managed create path. If initialization or registry persistence fails after a world is created, VWorld attempts to unload it and remove only the folder created by that operation. If rollback cannot be completed, the operation returns a critical error and does not silently claim success.
-4. **Non-finite spawn coordinates** ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â fixed. `NaN` and positive/negative infinity are rejected before constructing a Location.
+1. **Corrupt registry data loss** — fixed. `worlds.yml` is parsed with strict loading and entry validation. Invalid files are copied to a timestamped `.bak` file, and VWorld refuses to start or write the registry. If backup creation fails, it still fails closed.
+2. **In-memory/disk state divergence** — fixed. Registry changes are written to a same-directory temporary file and committed with an atomic move. The in-memory immutable snapshot changes only after the move succeeds. If atomic replacement is unsupported, VWorld refuses the write.
+3. **World creation rollback** — fixed in the managed create path. If initialization or registry persistence fails after a world is created, VWorld attempts to unload it and remove only the folder created by that operation. If rollback cannot be completed, the operation returns a critical error and does not silently claim success.
+4. **Non-finite spawn coordinates** — fixed. `NaN` and positive/negative infinity are rejected before constructing a Location.
 
 ## Medium severity
 
@@ -39,7 +39,7 @@ Passed in this environment:
 ## Follow-up hardening and feature work
 
 - Added world time controls: set/add/query and daylight-cycle lock/unlock.
-- Added a strict time parser for named presets and tick values in the 0ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ23999 range.
+- Added a strict time parser for named presets and tick values in the 0—23999 range.
 - Existing empty registry documents or documents without a `worlds` section are now rejected and backed up; they are no longer silently interpreted as an empty world list.
 - Corrupt backup names include a high-resolution suffix to avoid collisions when multiple backups occur within one second.
 - Added regression tests for these cases.
@@ -93,7 +93,7 @@ Passed in this environment:
 - The bridge is version-locked to Folia 1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2 and 26.3 (two adapters), compiled only against the Bukkit API (all server types are reached reflectively), refuses `CUSTOM` environments, and never activates on Paper. Restart auto-load is scheduled at enable (with the overworld-load event as fallback) because the overworld load event fires before plugins enable.
 - Fixed a pre-existing registry bug found by the bridge test: unregistering the last world persisted only `registry-version: 1`, which the strict loader then rejected on the next startup. Empty candidates now persist an explicit stamped `worlds: {}` section, and the exact stamped-empty shapes written by older builds load as empty; unstamped or partial files are still backed up and rejected.
 - Added `FoliaWorldBridgeTest` and `Folia12111WorldBridgeTest` (fail-closed detection outside their Folia versions, dimension path names). Suite: 97 tests, all green.
-- Live-verified on Folia 26.1.2 with the bridge enabled: Void and Normal create/list/info/load/unload, delete ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ trash ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ restore ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ delete ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ purge, restart auto-load of a bridge-created world, and tab roots showing lifecycle again. With the bridge disabled: lifecycle roots hidden, create/load refused, and no folder created. Paper 1.21.1 create/load/unload/delete/purge regression pass stayed green.
+- Live-verified on Folia 26.1.2 with the bridge enabled: Void and Normal create/list/info/load/unload, delete — trash — restore — delete — purge, restart auto-load of a bridge-created world, and tab roots showing lifecycle again. With the bridge disabled: lifecycle roots hidden, create/load refused, and no folder created. Paper 1.21.1 create/load/unload/delete/purge regression pass stayed green.
 - Added a second, independent adapter for Folia 1.21.11, whose internal architecture differs (per-world `PrimaryLevelData` and storage access, fourteen-argument `ServerLevel`, no `PaperWorldLoader.loadWorldData`). It follows Paper 1.21.11's own runtime creation sequence reflectively, then the same Folia entity-manager/prepare and save/close/remove unload sequencing. Live-verified on Folia 1.21.11 build 14: Void create/load/unload/delete/trash/restore/purge, Normal create/load/unload/delete/purge, restart auto-load, and disabled refusal with hidden tab roots.
 - Generalized both adapters to every Folia build published between 1.21.1 and 26.4 (1.21.4, 1.21.5, 1.21.6, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3; PaperMC publishes no Folia 1.21.1/1.21.2/1.21.3/1.21.7/1.21.9/1.21.10 or 26.4 build). The pre-26 adapter handles the older lines' `ResourceLocation`, legacy `GameRules`, chunk-progress-listener constructor, deferred `initWorld` (mirroring Folia's own startup sequence: spawn tickets, boss events, `prepareLevels`, region registration), and asynchronous unload that never blocks the global thread joining region saves. The 26.x adapter handles the 26.3 `datapackWorldRegistries` rename and the moved dimension-key conversion. Each version passed the same live cycle: Void and Normal create/load/unload, delete/trash purge, and restart auto-load.
 - Expanded the public API before freezing 1.0.0: loaded-world lookup, `WorldInfo` snapshots, Folia/bridge/lifecycle flags, asynchronous load/unload/import/delete, portal-gate accessors (persisted through the shared comment-preserving writer), trash operations, and reload. All additions are default interface methods, so plugins compiled against the original API keep linking; legacy implementations fail closed with `UnsupportedOperationException` on the new operations. Live-verified through a reflection-only probe plugin on Paper (info/flags, portal toggle against command status, unload/load, delete/trash restore/purge, reload) and Folia 26.1.2 (flags).

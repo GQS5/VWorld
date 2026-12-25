@@ -12,7 +12,7 @@ import studio.vack.vworld.world.WorldOperationException;
 import java.util.Map;
 import java.util.logging.Level;
 
-/** {@code /vworld import <name> <normal|void>} adopts an already loaded world. */
+/** {@code /vworld import <world> <type>} adopts a loaded world or an existing world folder. */
 public final class ImportCommand extends BaseCommand {
 
     public ImportCommand(VWorldPlugin plugin, WorldManager worlds, MessageService messages) {
@@ -32,7 +32,7 @@ public final class ImportCommand extends BaseCommand {
     @Override
     public void execute(CommandSender sender, String[] args) {
         if (args.length != 3) {
-            usage(sender, "/vworld import <world> <void|normal>");
+            usage(sender, "/vworld import <world> <void|normal|flat|nether|end>");
             return;
         }
         if (worlds.isFolia() && !worlds.isFoliaBridgeSupported()) {
@@ -68,9 +68,13 @@ public final class ImportCommand extends BaseCommand {
                 return;
             }
             switch (operation.code()) {
-                case NOT_LOADED -> send(sender, "world-import-not-loaded", Map.of("world", name));
+                case WORLD_BUSY -> send(sender, "world-busy", Map.of("world", name));
                 case ALREADY_MANAGED -> send(sender, "world-already-managed", Map.of("world", name));
-                case FOLDER_MISSING -> send(sender, "world-folder-missing", Map.of("world", name));
+                case FOLDER_MISSING -> send(sender, "world-import-no-folder", Map.of("world", name));
+                case NOT_A_WORLD_FOLDER -> send(sender, "world-import-not-a-world", Map.of("world", name));
+                case DUPLICATE_WORLD_ID -> send(sender, "world-import-duplicate-id", Map.of("world", name));
+                case TYPE_MISMATCH -> send(sender, "world-import-wrong-type",
+                        Map.of("world", name, "type", kind.name()));
                 case INVALID_NAME -> send(sender, "invalid-name");
                 case UNSUPPORTED -> send(sender, "folia-world-lifecycle-unsupported");
                 case REGISTRY_SAVE_FAILED -> {

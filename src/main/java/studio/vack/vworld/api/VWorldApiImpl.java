@@ -1,7 +1,6 @@
 package studio.vack.vworld.api;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import studio.vack.vworld.VWorldPlugin;
@@ -9,6 +8,7 @@ import studio.vack.vworld.command.sub.PortalCommand;
 import studio.vack.vworld.portal.PortalGate;
 import studio.vack.vworld.world.TrashEntry;
 import studio.vack.vworld.world.WorldManager;
+import studio.vack.vworld.world.WorldOperationException;
 import studio.vack.vworld.world.WorldRecord;
 
 import java.io.IOException;
@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.logging.Level;
 
 /**
@@ -96,6 +97,11 @@ public final class VWorldApiImpl implements VWorldApi {
     @Override
     public CompletableFuture<World> createWorld(String worldName, WorldKind kind) {
         return worldManager.createWorldAsync(worldName, kind);
+    }
+
+    @Override
+    public CompletableFuture<World> createWorld(String worldName, WorldKind kind, long seed) {
+        return worldManager.createWorldAsync(worldName, kind, seed);
     }
 
     @Override
@@ -181,17 +187,7 @@ public final class VWorldApiImpl implements VWorldApi {
 
     @Override
     public CompletableFuture<Boolean> restoreTrashEntryAsync(String selector) {
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        // Restore reads the world map and writes worlds.yml, so it belongs on
-        // the server lifecycle thread, never on the caller's thread.
-        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
-            try {
-                result.complete(restoreTrashEntry(selector));
-            } catch (Throwable failure) {
-                result.completeExceptionally(failure);
-            }
-        });
-        return result;
+        return worldManager.restoreTrashEntryAsync(selector).thenApply(entry -> true);
     }
 
     @Override
@@ -210,26 +206,13 @@ public final class VWorldApiImpl implements VWorldApi {
         if (player == null) {
             return CompletableFuture.completedFuture(false);
         }
-        CompletableFuture<Boolean> result = new CompletableFuture<>();
-        // The world and its spawn are global-region data; the teleport itself
-        // runs on the target player's entity scheduler.
-        Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
-            World world = worldManager.getLoadedWorld(worldName);
-            if (world == null) {
-                result.complete(false);
-                return;
-            }
-            Location destination = world.getSpawnLocation();
-            player.getScheduler().run(plugin, entityTask ->
-                    player.teleportAsync(destination).whenComplete((moved, error) -> {
-                        if (error != null) {
-                            result.completeExceptionally(error);
-                        } else {
-                            result.complete(Boolean.TRUE.equals(moved));
-                        }
-                    }), () -> result.complete(false));
+        return worldManager.teleportToSpawn(player, worldName).exceptionallyCompose(failure -> {
+            Throwable root = failure instanceof CompletionException && failure.getCause() != null
+                    ? failure.getCause() : failure;
+            return root instanceof WorldOperationException
+                    ? CompletableFuture.completedFuture(false)
+                    : CompletableFuture.failedFuture(root);
         });
-        return result;
     }
 
     @Override

@@ -17,8 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -123,7 +121,7 @@ public final class Folia12111WorldBridge {
      * internal world-construction path. Must be called on the global region thread.
      */
     public static World createOrLoad(String name, WorldKind kind, World.Environment environment,
-                                     boolean generateStructures, boolean mustCreate, VoidPlatform platform) {
+                                     boolean mustCreate, VoidPlatform platform, Long seed) {
         if (!isSupported()) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
                     "Folia 1.21.x world bridge is not available on this server.");
@@ -133,7 +131,7 @@ public final class Folia12111WorldBridge {
                     "Folia bridge does not know the custom dimension key for '" + name + "'.");
         }
         try {
-            return createOrLoadInternal(name, kind, environment, generateStructures, mustCreate, platform);
+            return createOrLoadInternal(name, kind, environment, mustCreate, platform, seed);
         } catch (WorldOperationException failure) {
             throw failure;
         } catch (Throwable failure) {
@@ -144,8 +142,8 @@ public final class Folia12111WorldBridge {
     }
 
     private static World createOrLoadInternal(String name, WorldKind kind, World.Environment environment,
-                                              boolean generateStructures, boolean mustCreate,
-                                              VoidPlatform platform) throws Exception {
+                                              boolean mustCreate, VoidPlatform platform,
+                                              Long requestedSeed) throws Exception {
         String dimensionName = FoliaWorldBridge.dimensionPathName(name);
         if (dimensionName == null) {
             throw new WorldOperationException(WorldOperationException.Code.INVALID_NAME,
@@ -227,6 +225,9 @@ public final class Folia12111WorldBridge {
                             "getLevelDataAndDimensions", dataTag, dataConfiguration, stemRegistry, datapackWorldgen);
                     primaryData = FoliaWorldBridge.invoke(loaded, "worldData");
                     complete = FoliaWorldBridge.invoke(loaded, "dimensions");
+                    // An imported folder still carries the name it was created
+                    // with; Folia would register it under that name.
+                    applyPrimaryMetadata(primaryData, complete, name);
                 }
             } else if (Boolean.TRUE.equals(FoliaWorldBridge.invoke(storageAccess, "hasWorldData"))) {
                 // Pre-1.21.11 lines read existing data straight from the storage
@@ -259,7 +260,7 @@ public final class Folia12111WorldBridge {
                 applyPrimaryMetadata(primaryData, complete, name);
             }
             if (primaryData == null || complete == null) {
-                BuiltData built = buildPrimaryData(name, generateStructures, dataConfiguration,
+                BuiltData built = buildPrimaryData(name, kind, requestedSeed, dataConfiguration,
                         datapackWorldgen, stemRegistry);
                 primaryData = built.primaryData();
                 complete = built.complete();
@@ -383,18 +384,32 @@ public final class Folia12111WorldBridge {
         }
     }
 
+    /**
+     * Whether the server has finished a new world's own setup. Folia up to
+     * 1.21.8 runs it on the world's first region tick, where it also picks a
+     * spawn and overwrites any spawn that was set before.
+     */
+    public static boolean isInitialised(World world) {
+        try {
+            Object state = FoliaWorldBridge.field(FoliaWorldBridge.invoke(world, "getHandle"), "checkInitialised");
+            return ((Number) state).intValue() == 2;
+        } catch (NoSuchFieldException setUpDuringCreation) {
+            return true;
+        } catch (Exception failure) {
+            throw new WorldOperationException(WorldOperationException.Code.INITIALIZATION_FAILED,
+                    "Could not read the state of '" + world.getName() + "'.", FoliaWorldBridge.unwrap(failure));
+        }
+    }
+
     private record BuiltData(Object primaryData, Object complete) {
     }
 
-    private static BuiltData buildPrimaryData(String name, boolean generateStructures, Object dataConfiguration,
+    private static BuiltData buildPrimaryData(String name, WorldKind kind, Long seed, Object dataConfiguration,
                                               Object datapackWorldgen, Object stemRegistry) throws Exception {
         Object options = FoliaWorldBridge.construct(
                 FoliaWorldBridge.clazz("net.minecraft.world.level.levelgen.WorldOptions"),
-                ThreadLocalRandom.current().nextLong(), generateStructures, false);
-        Object json = FoliaWorldBridge.construct(FoliaWorldBridge.clazz("com.google.gson.JsonObject"));
-        Object properties = FoliaWorldBridge.construct(
-                FoliaWorldBridge.clazz("net.minecraft.server.dedicated.DedicatedServerProperties$WorldDimensionData"),
-                json, "normal");
+                FoliaWorldBridge.seedOrRandom(seed), kind.generatesStructures(), false);
+        Object properties = FoliaWorldBridge.worldDimensionData(kind);
         Object dimensions = FoliaWorldBridge.invoke(properties, "create", datapackWorldgen);
         Object complete = FoliaWorldBridge.invoke(dimensions, "bake", stemRegistry);
 
@@ -569,14 +584,14 @@ public final class Folia12111WorldBridge {
         }
     }
 
-    /** Unloads a bridge-created world on the global region thread (1.21.11 sequencing). */
-    public static boolean unload(JavaPlugin plugin, World world, boolean save) {
+    /** Closes a world without saving it, to roll back a failed creation. Global region thread only. */
+    public static boolean discard(World world) {
         if (!isSupported()) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
                     "Folia 1.21.x world bridge is not available on this server.");
         }
         try {
-            return unloadInternal(plugin, world, save);
+            return discardInternal(world);
         } catch (WorldOperationException failure) {
             throw failure;
         } catch (Throwable failure) {
@@ -586,14 +601,9 @@ public final class Folia12111WorldBridge {
         }
     }
 
-    /** Whether the running server is the 1.21.11 line (synchronous unload sequencing differs there). */
-    public static boolean isVersion12111() {
-        return is12111();
-    }
-
     /**
-     * Asynchronous unload for pre-1.21.11 lines: region saves must not block the
-     * global thread with a join, so the close/remove steps hop back to the
+     * Asynchronous unload: region saves must not block the global thread with a
+     * join, so the close/remove steps hop back to the
      * global scheduler once saving and flushing complete.
      */
     public static java.util.concurrent.CompletableFuture<Boolean> unloadAsync(JavaPlugin plugin, World world, boolean save) {
@@ -619,11 +629,9 @@ public final class Folia12111WorldBridge {
                 outer.complete(false);
                 return outer;
             }
+            FoliaWorldBridge.requireVacant(world, handle);
         } catch (Throwable failure) {
-            outer.completeExceptionally(new WorldOperationException(
-                    WorldOperationException.Code.INITIALIZATION_FAILED,
-                    "Folia 1.21.x world unload failed for '" + world.getName() + "'.",
-                    FoliaWorldBridge.unwrap(failure)));
+            outer.completeExceptionally(failedUnload(world, failure));
             return outer;
         }
 
@@ -642,23 +650,27 @@ public final class Folia12111WorldBridge {
                 if (error != null) {
                     throw FoliaWorldBridge.unwrap(error);
                 }
+                // Saving took several ticks; someone may have entered since.
+                FoliaWorldBridge.requireVacant(world, handle);
                 if (save) {
                     FoliaWorldBridge.invoke(handle, "saveLevelData", true);
                 }
                 closeLevel(craftServer, console, handle, world, save);
                 outer.complete(Bukkit.getWorld(world.getName()) == null);
             } catch (Throwable failure) {
-                outer.completeExceptionally(new WorldOperationException(
-                        WorldOperationException.Code.INITIALIZATION_FAILED,
-                        "Folia 1.21.x world unload failed for '" + world.getName() + "'.",
-                        FoliaWorldBridge.unwrap(failure)));
+                outer.completeExceptionally(failedUnload(world, failure));
             }
         }));
         return outer;
     }
 
-    private static java.util.concurrent.CompletableFuture<Void> saveWorldAsync(JavaPlugin plugin, World world, Object handle) {
-        return FoliaWorldBridge.saveWorldAsync(plugin, world, handle);
+    private static WorldOperationException failedUnload(World world, Throwable failure) {
+        if (FoliaWorldBridge.unwrap(failure) instanceof WorldOperationException operation) {
+            return operation;
+        }
+        return new WorldOperationException(WorldOperationException.Code.INITIALIZATION_FAILED,
+                "Folia 1.21.x world unload failed for '" + world.getName() + "'.",
+                FoliaWorldBridge.unwrap(failure));
     }
 
     private static void closeLevel(Object craftServer, Object console, Object handle, World world, boolean save) throws Exception {
@@ -681,11 +693,7 @@ public final class Folia12111WorldBridge {
         FoliaWorldBridge.markNonSchedulable(handle);
     }
 
-    private static boolean unloadInternal(JavaPlugin plugin, World world, boolean save) throws Exception {
-        if (save) {
-            throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
-                    "A saving unload must use unloadAsync so the global region thread is never blocked.");
-        }
+    private static boolean discardInternal(World world) throws Exception {
         Object craftServer = Bukkit.getServer();
         Object console = FoliaWorldBridge.invoke(craftServer, "getServer");
         Object handle = FoliaWorldBridge.invoke(world, "getHandle");

@@ -1,5 +1,6 @@
 package studio.vack.vworld.portal;
 
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,14 @@ class PortalGateTest {
     void unknownSourceIsTreatedAsEntry() {
         assertEquals("portal-blocked-end", PortalGate.blockMessageKey(
                 TeleportCause.END_PORTAL, null, true, false));
+    }
+
+    @Test
+    void onlyPortalBlocksAreGated() {
+        assertEquals(TeleportCause.NETHER_PORTAL, PortalGate.portalCause(Material.NETHER_PORTAL));
+        assertEquals(TeleportCause.END_PORTAL, PortalGate.portalCause(Material.END_PORTAL));
+        assertNull(PortalGate.portalCause(Material.END_GATEWAY));
+        assertNull(PortalGate.portalCause(Material.COBWEB));
     }
 
     @Test

@@ -51,6 +51,7 @@ public final class UnloadCommand extends BaseCommand {
             if (root instanceof WorldOperationException operation) {
                 switch (operation.code()) {
                     case WORLD_HAS_PLAYERS -> send(sender, "world-has-players", Map.of("world", name));
+                    case WORLD_BUSY -> send(sender, "world-busy", Map.of("world", name));
                     case PRIMARY_WORLD_PROTECTED -> send(sender, "primary-world-protected");
                     case NOT_MANAGED -> send(sender, "world-not-managed", Map.of("world", name));
                     case NOT_LOADED -> send(sender, "world-not-found", Map.of("world", name));

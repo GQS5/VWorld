@@ -7,6 +7,7 @@ import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 import org.bukkit.plugin.java.JavaPlugin;
 import studio.vack.vworld.api.WorldKind;
+import studio.vack.vworld.world.FlatWorldSettings;
 import studio.vack.vworld.world.VoidPlatform;
 import studio.vack.vworld.world.VoidWorldGenerator;
 import studio.vack.vworld.world.WorldOperationException;
@@ -111,7 +112,7 @@ public final class FoliaWorldBridge {
      * startup path. Must be called on the global region thread.
      */
     public static World createOrLoad(String name, WorldKind kind, World.Environment environment,
-                                     boolean generateStructures, boolean mustCreate, VoidPlatform platform) {
+                                     boolean mustCreate, VoidPlatform platform, Long seed) {
         if (!isSupported()) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
                     "Folia world bridge is only available on Folia 26.1.2, 26.2 and 26.3.");
@@ -121,7 +122,7 @@ public final class FoliaWorldBridge {
                     "Folia bridge does not know the custom dimension key for '" + name + "'.");
         }
         try {
-            return createOrLoadInternal(name, kind, environment, generateStructures, mustCreate, platform);
+            return createOrLoadInternal(name, kind, environment, mustCreate, platform, seed);
         } catch (WorldOperationException failure) {
             throw failure;
         } catch (Throwable failure) {
@@ -131,8 +132,8 @@ public final class FoliaWorldBridge {
     }
 
     static World createOrLoadInternal(String name, WorldKind kind, World.Environment environment,
-                                              boolean generateStructures, boolean mustCreate,
-                                              VoidPlatform platform) throws Exception {
+                                              boolean mustCreate, VoidPlatform platform,
+                                              Long requestedSeed) throws Exception {
         String dimensionName = dimensionPathName(name);
         if (dimensionName == null) {
             throw new WorldOperationException(WorldOperationException.Code.INVALID_NAME,
@@ -173,6 +174,13 @@ public final class FoliaWorldBridge {
             throw new WorldOperationException(WorldOperationException.Code.FOLDER_EXISTS,
                     "World folder already exists.");
         }
+        if (!mustCreate && !Files.isDirectory(dimensionPath)
+                && Files.isDirectory(Bukkit.getWorldContainer().toPath().resolve(name))) {
+            // A 1.21 world folder beside the main world: Paper converts it in
+            // createWorld, which Folia does not support, so call it here.
+            invokeStatic(clazz("io.papermc.paper.world.migration.WorldFolderMigration"),
+                    "migrateApiWorld", storageSource, registryAccess, name, actualStemKey, dimensionKey);
+        }
         if (!mustCreate && !Files.isDirectory(dimensionPath)) {
             throw new WorldOperationException(WorldOperationException.Code.FOLDER_MISSING,
                     "World folder does not exist.");
@@ -191,11 +199,8 @@ public final class FoliaWorldBridge {
         Object customStem;
         if (genSettings == null) {
             Object options = construct(clazz("net.minecraft.world.level.levelgen.WorldOptions"),
-                    ThreadLocalRandom.current().nextLong(), generateStructures, false);
-            Object json = construct(clazz("com.google.gson.JsonObject"));
-            Object properties = construct(
-                    clazz("net.minecraft.server.dedicated.DedicatedServerProperties$WorldDimensionData"),
-                    json, "normal");
+                    seedOrRandom(requestedSeed), kind.generatesStructures(), false);
+            Object properties = worldDimensionData(kind);
             Object dimensions = invoke(properties, "create", datapackWorldgen);
             Object bakeRegistry = invoke(datapackDimensions, "lookupOrThrow", levelStemRegistryKey);
             Object complete = invoke(dimensions, "bake", bakeRegistry);
@@ -265,6 +270,39 @@ public final class FoliaWorldBridge {
         invokeStatic(clazz("io.papermc.paper.FeatureHooks"), "tickEntityManager", serverLevel);
         invoke(console, "prepareLevel", serverLevel);
         return (World) craftWorld;
+    }
+
+    static long seedOrRandom(Long seed) {
+        return seed != null ? seed : ThreadLocalRandom.current().nextLong();
+    }
+
+    /** The server.properties style terrain choice: {@code flat} with its layers, or {@code normal}. */
+    static Object worldDimensionData(WorldKind kind) throws Exception {
+        boolean flat = kind == WorldKind.FLAT;
+        Object settings = invokeStatic(clazz("com.google.gson.JsonParser"), "parseString",
+                flat ? FlatWorldSettings.JSON : "{}");
+        return construct(clazz("net.minecraft.server.dedicated.DedicatedServerProperties$WorldDimensionData"),
+                settings, flat ? "flat" : "normal");
+    }
+
+    /**
+     * Fails when a player is in the world or on the way into it. Folia removes a
+     * teleporting player from the old world first and parks it in the target's
+     * pending teleports while chunks load, so the player list alone is not
+     * enough. Closing the world then would freeze that player.
+     */
+    static void requireVacant(World world, Object handle) throws Exception {
+        boolean occupied = !world.getPlayers().isEmpty();
+        if (!occupied) {
+            java.util.Collection<?> pending = (java.util.Collection<?>) field(handle, "pendingTeleports");
+            synchronized (pending) {
+                occupied = !pending.isEmpty();
+            }
+        }
+        if (occupied) {
+            throw new WorldOperationException(WorldOperationException.Code.WORLD_HAS_PLAYERS,
+                    "World still contains players.");
+        }
     }
 
     /**
@@ -342,21 +380,17 @@ public final class FoliaWorldBridge {
     }
 
     /**
-     * Synchronous unload used only for rollbacks that do not need saving.
-     * Saving unloads must use {@link #unloadAsync(JavaPlugin, World, boolean)}:
-     * awaiting region saves on the global thread risks deadlocking the server.
+     * Closes a world without saving it, to roll back a failed creation. Any
+     * other unload must use {@link #unloadAsync(JavaPlugin, World, boolean)}:
+     * waiting for region saves on the global thread can deadlock the server.
      */
-    public static boolean unload(JavaPlugin plugin, World world, boolean save) {
+    public static boolean discard(World world) {
         if (!isSupported()) {
             throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
                     "Folia world bridge is only available on Folia 26.1.2, 26.2 and 26.3.");
         }
-        if (save) {
-            throw new WorldOperationException(WorldOperationException.Code.UNSUPPORTED,
-                    "A saving unload must use unloadAsync so the global region thread is never blocked.");
-        }
         try {
-            return unloadInternal(plugin, world);
+            return discardInternal(world);
         } catch (WorldOperationException failure) {
             throw failure;
         } catch (Throwable failure) {
@@ -365,7 +399,7 @@ public final class FoliaWorldBridge {
         }
     }
 
-    static boolean unloadInternal(JavaPlugin plugin, World world) throws Exception {
+    private static boolean discardInternal(World world) throws Exception {
         Object craftServer = Bukkit.getServer();
         Object console = invoke(craftServer, "getServer");
         Object handle = invoke(world, "getHandle");
@@ -419,6 +453,7 @@ public final class FoliaWorldBridge {
                 result.complete(false);
                 return;
             }
+            requireVacant(world, handle);
 
             org.bukkit.event.world.WorldUnloadEvent event = new org.bukkit.event.world.WorldUnloadEvent(world);
             Bukkit.getPluginManager().callEvent(event);
@@ -440,6 +475,8 @@ public final class FoliaWorldBridge {
                 if (error != null) {
                     throw unwrap(error);
                 }
+                // Saving took several ticks; someone may have entered since.
+                requireVacant(world, handle);
                 closeLevel(craftServer, console, handle, world, save);
                 result.complete(Bukkit.getWorld(world.getName()) == null);
             } catch (Throwable failure) {
@@ -449,6 +486,9 @@ public final class FoliaWorldBridge {
     }
 
     private static WorldOperationException failedUnload(World world, Throwable failure) {
+        if (unwrap(failure) instanceof WorldOperationException operation) {
+            return operation;
+        }
         return new WorldOperationException(WorldOperationException.Code.INITIALIZATION_FAILED,
                 "Folia world unload failed for '" + world.getName() + "'.", unwrap(failure));
     }

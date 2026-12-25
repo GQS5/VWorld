@@ -161,8 +161,12 @@ public final class MessageService {
     }
 
     public void sendDirect(CommandSender sender, String key, Map<String, ?> placeholders) {
-        sender.sendMessage(LegacyComponentSerializer.legacySection()
-                .deserialize(prepare(key, placeholders)));
+        sender.sendMessage(component(key, placeholders));
+    }
+
+    /** The finished message, for places that take a component instead of a receiver. */
+    public Component component(String key, Map<String, ?> placeholders) {
+        return LegacyComponentSerializer.legacySection().deserialize(prepare(key, placeholders));
     }
 
     private String prepare(String key, Map<String, ?> placeholders) {

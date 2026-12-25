@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -37,6 +38,8 @@ public final class TrashStore {
 
     public static final String METADATA_SUFFIX = ".vworld-trash.yml";
     public static final int METADATA_VERSION = 1;
+    /** Marks a copy that is still running, or was cut short by a crash. */
+    static final String PARTIAL_SUFFIX = ".vworld-partial";
 
     private static final Pattern LEGACY_ID = Pattern.compile("^(.+)-(\\d{8}-\\d{6}-\\d{3})-(\\d+)$");
     private static final DateTimeFormatter LEGACY_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
@@ -174,7 +177,9 @@ public final class TrashStore {
         }
         List<TrashEntry> entries = new ArrayList<>();
         try (var stream = Files.list(trashRoot)) {
-            stream.filter(Files::isDirectory).forEach(folder -> entries.add(readEntry(folder)));
+            stream.filter(Files::isDirectory)
+                    .filter(folder -> !isPartial(folder))
+                    .forEach(folder -> entries.add(readEntry(folder)));
         }
         entries.sort(Comparator.comparingLong(TrashEntry::deletedAt).reversed()
                 .thenComparing(TrashEntry::id, String.CASE_INSENSITIVE_ORDER));
@@ -324,6 +329,94 @@ public final class TrashStore {
             return Optional.empty();
         }
         return Optional.of(resolved);
+    }
+
+    private static boolean isPartial(Path folder) {
+        return folder.getFileName().toString().endsWith(PARTIAL_SUFFIX);
+    }
+
+    /** Removes copies a crash cut short. Their source folders are still complete. */
+    void deletePartialCopies() throws IOException {
+        if (!Files.isDirectory(trashRoot)) {
+            return;
+        }
+        List<Path> partial;
+        try (var stream = Files.list(trashRoot)) {
+            partial = stream.filter(TrashStore::isPartial).toList();
+        }
+        for (Path folder : partial) {
+            deleteRecursively(folder);
+        }
+    }
+
+    /**
+     * Puts a world folder at {@code target}. A rename cannot cross file systems,
+     * so when the trash is on another disk than the worlds, the tree is copied.
+     * The copy only gets its final name once it is complete, and the source is
+     * left alone: the caller deletes it after recording the move, so a crash at
+     * any point leaves one complete, known copy.
+     *
+     * @return {@code true} when the tree was copied and the source still exists
+     */
+    static boolean transfer(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target);
+            return false;
+        } catch (java.nio.file.FileAlreadyExistsException | java.nio.file.NoSuchFileException failure) {
+            throw failure;
+        } catch (IOException renameFailure) {
+            if (!Files.isDirectory(source) || sameFileStore(source, target.toAbsolutePath().getParent())) {
+                throw renameFailure;
+            }
+            copyTree(source, target);
+            return true;
+        }
+    }
+
+    /** Takes back a {@link #transfer} whose result could not be recorded. */
+    static void undoTransfer(Path source, Path target, boolean copied) throws IOException {
+        if (copied) {
+            deleteRecursively(target);
+        } else {
+            Files.move(target, source);
+        }
+    }
+
+    private static boolean sameFileStore(Path source, Path targetParent) throws IOException {
+        return Files.getFileStore(source).equals(Files.getFileStore(targetParent));
+    }
+
+    static void copyTree(Path source, Path target) throws IOException {
+        // A cross-device Files.move may have left an empty target folder behind.
+        Files.deleteIfExists(target);
+        Path partial = target.resolveSibling(target.getFileName() + PARTIAL_SUFFIX);
+        deleteRecursively(partial);
+        try {
+            Files.walkFileTree(source, new SimpleFileVisitor<>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                    Files.createDirectory(partial.resolve(source.relativize(dir)));
+                    return FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                    // A linked folder must stay a link; following it would copy
+                    // an empty directory and lose the way to the real chunks.
+                    Files.copy(file, partial.resolve(source.relativize(file)),
+                            StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS);
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+            Files.move(partial, target);
+        } catch (IOException copyFailure) {
+            try {
+                deleteRecursively(partial);
+            } catch (IOException cleanupFailure) {
+                copyFailure.addSuppressed(cleanupFailure);
+            }
+            throw copyFailure;
+        }
     }
 
     /** Deletes a file tree. Missing paths are accepted so callers stay idempotent. */
